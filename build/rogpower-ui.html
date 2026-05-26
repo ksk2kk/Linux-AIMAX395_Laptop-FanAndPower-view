@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ROG Flow X Power Control</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   ROG FLOW X POWER CONTROL — Dark Gaming Dashboard
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --bg: #0a0a0f;
+  --card: #141419;
+  --card2: #1a1a22;
+  --border: #2a2a35;
+  --accent: #e63946;
+  --accent2: #ff4757;
+  --green: #2ed573;
+  --yellow: #ffa502;
+  --orange: #ff6348;
+  --red: #ff4757;
+  --blue: #3742fa;
+  --cyan: #1e90ff;
+  --text: #c8c8d0;
+  --text2: #888;
+  --text3: #666;
+  --font: 'Segoe UI', 'SF Pro Display', 'Helvetica Neue', sans-serif;
+  --mono: 'JetBrains Mono', 'Cascadia Code', 'Fira Code', monospace;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* ── Header ── */
+.header {
+  background: var(--card);
+  border-bottom: 2px solid var(--accent);
+  padding: 10px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.logo {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #fff;
+}
+.logo span { color: var(--accent2); }
+.logo-sub {
+  font-size: 11px;
+  color: var(--text2);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  display: inline-block;
+  margin-right: 4px;
+  animation: pulse 2s infinite;
+}
+.status-dot.error { background: var(--red); }
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+.profile-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  transition: all 0.15s;
+  text-transform: uppercase;
+}
+.profile-btn:hover { border-color: var(--accent); color: #fff; }
+.profile-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ── Main Grid ── */
+.main {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 12px;
+  padding: 12px;
+  max-width: 1800px;
+  margin: 0 auto;
+}
+
+/* ── Cards ── */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+  transition: border-color 0.2s;
+}
+.card:hover { border-color: #3a3a48; }
+.card-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text2);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title .indicator {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.card.span2 { grid-column: span 2; }
+.card.span3 { grid-column: span 3; }
+.card.full { grid-column: 1 / -1; }
+
+/* ── Gauge Row ── */
+.gauge-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.gauge {
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 20px;
+  text-align: center;
+  min-width: 130px;
+  flex: 1;
+}
+.gauge-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text2);
+  margin-bottom: 4px;
+}
+.gauge-value {
+  font-size: 32px;
+  font-weight: 700;
+  font-family: var(--mono);
+  line-height: 1;
+}
+.gauge-unit {
+  font-size: 13px;
+  color: var(--text2);
+  font-weight: 400;
+}
+.gauge-sub {
+  font-size: 11px;
+  color: var(--text2);
+  margin-top: 2px;
+}
+
+/* ── Charts Canvas ── */
+.chart-container {
+  position: relative;
+  width: 100%;
+  height: 260px;
+  background: var(--card2);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.chart-container canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* ── Sliders ── */
+.slider-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.slider-label {
+  font-size: 12px;
+  font-weight: 600;
+  width: 80px;
+  color: var(--text);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.slider-label small {
+  display: block;
+  font-size: 10px;
+  color: var(--text3);
+  font-weight: 400;
+}
+input[type="range"] {
+  -webkit-appearance: none;
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid #fff;
+  box-shadow: 0 0 8px rgba(230,57,70,0.4);
+}
+.slider-value {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 50px;
+  text-align: right;
+  color: var(--accent);
+}
+
+/* ── Fan Curve Editor ── */
+.fan-editor {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.fan-canvas-wrap {
+  flex: 1;
+  min-width: 340px;
+  height: 260px;
+  background: var(--card2);
+  border-radius: 6px;
+  overflow: hidden;
+  position: relative;
+}
+.fan-canvas-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+.fan-info {
+  flex: 0 0 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.fan-point-editor {
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+}
+.fan-point-editor h4 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text2);
+  margin-bottom: 8px;
+}
+
+/* ── Buttons ── */
+.btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--card2);
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition: all 0.15s;
+}
+.btn:hover { border-color: var(--accent); }
+.btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.small { padding: 4px 10px; font-size: 10px; }
+.btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* ── Toggle ── */
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  user-select: none;
+}
+.toggle-switch {
+  position: relative;
+  width: 40px;
+  height: 20px;
+  background: var(--border);
+  border-radius: 10px;
+  transition: background 0.2s;
+}
+.toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 16px; height: 16px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s;
+}
+.toggle.on .toggle-switch { background: var(--accent); }
+.toggle.on .toggle-switch::after { transform: translateX(20px); }
+
+/* ── Select/Dropdown ── */
+select {
+  padding: 6px 10px;
+  background: var(--card2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ── Progress Bar ── */
+.progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+.progress-bar {
+  flex: 1;
+  height: 8px;
+  background: var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.5s ease;
+}
+.progress-label {
+  font-size: 11px;
+  font-family: var(--mono);
+  min-width: 70px;
+  text-align: right;
+}
+
+/* ── Table ── */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+th, td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+th {
+  color: var(--text2);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-size: 9px;
+}
+td { font-family: var(--mono); }
+
+/* ── Colors ── */
+.c-green { color: var(--green); }
+.c-yellow { color: var(--yellow); }
+.c-orange { color: var(--orange); }
+.c-red { color: var(--red); }
+.c-cyan { color: var(--cyan); }
+.c-accent { color: var(--accent); }
+
+/* ── Tooltip ── */
+.tooltip {
+  position: absolute;
+  background: #1a1a24;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-family: var(--mono);
+  pointer-events: none;
+  z-index: 200;
+  display: none;
+}
+
+/* ── Responsive ── */
+@media (max-width: 768px) {
+  .main { grid-template-columns: 1fr; }
+  .card.span2, .card.span3 { grid-column: span 1; }
+  .gauge { min-width: 80px; padding: 10px 12px; }
+  .gauge-value { font-size: 22px; }
+  .fan-editor { flex-direction: column; }
+  .fan-info { flex: 1; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══════════════ HEADER ═══════════════ -->
+<div class="header">
+  <div class="header-left">
+    <div class="logo">ROG<span>FLOW</span>X</div>
+    <div class="logo-sub">Power Control · AMD AI Max 395</div>
+  </div>
+  <div class="header-right">
+    <span style="font-size:12px;color:var(--text2)">
+      <span id="status-dot" class="status-dot"></span>
+      <span id="status-text">Connecting...</span>
+    </span>
+    <span style="font-size:11px;color:var(--text3)" id="clock">--</span>
+    <button class="profile-btn" onclick="applyProfile('silent')">Silent</button>
+    <button class="profile-btn active" id="prof-balanced" onclick="applyProfile('balanced')">Balanced</button>
+    <button class="profile-btn" id="prof-performance" onclick="applyProfile('performance')">Perf</button>
+    <button class="profile-btn" id="prof-turbo" onclick="applyProfile('turbo')">Turbo</button>
+  </div>
+</div>
+
+<!-- ═══════════════ MAIN GRID ═══════════════ -->
+<div class="main">
+
+<!-- ── Power Gauges ── -->
+<div class="card full">
+  <div class="gauge-row" id="power-gauges">
+    <div class="gauge">
+      <div class="gauge-label">Package Power</div>
+      <div class="gauge-value c-accent" id="g-pkg-pwr">--</div>
+      <div class="gauge-unit">Watts</div>
+      <div class="gauge-sub" id="g-pkg-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">GPU Power</div>
+      <div class="gauge-value c-cyan" id="g-gpu-pwr">--</div>
+      <div class="gauge-unit">Watts</div>
+      <div class="gauge-sub" id="g-gpu-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">CPU Temp</div>
+      <div class="gauge-value" id="g-cpu-temp" style="color:var(--green)">--</div>
+      <div class="gauge-unit">°C</div>
+      <div class="gauge-sub" id="g-cpu-t-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">GPU Temp</div>
+      <div class="gauge-value" id="g-gpu-temp" style="color:var(--green)">--</div>
+      <div class="gauge-unit">°C</div>
+      <div class="gauge-sub" id="g-gpu-t-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">CPU Fan</div>
+      <div class="gauge-value" id="g-cpu-fan" style="color:#aaa">--</div>
+      <div class="gauge-unit">RPM</div>
+      <div class="gauge-sub" id="g-cpu-f-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">GPU Fan</div>
+      <div class="gauge-value" id="g-gpu-fan" style="color:#aaa">--</div>
+      <div class="gauge-unit">RPM</div>
+      <div class="gauge-sub" id="g-gpu-f-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">Battery</div>
+      <div class="gauge-value" id="g-bat-cap" style="color:var(--green)">--</div>
+      <div class="gauge-unit">%</div>
+      <div class="gauge-sub" id="g-bat-sub"></div>
+    </div>
+    <div class="gauge">
+      <div class="gauge-label">CPU Freq</div>
+      <div class="gauge-value" id="g-cpu-freq" style="color:#aaa">--</div>
+      <div class="gauge-unit">MHz</div>
+      <div class="gauge-sub" id="g-cpu-f-sub"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Charts ── -->
+<div class="card span2">
+  <div class="card-title"><span class="indicator" style="background:var(--accent)"></span>Power & Temperature History</div>
+  <div class="chart-container"><canvas id="chart-power"></canvas></div>
+</div>
+<div class="card span2">
+  <div class="card-title"><span class="indicator" style="background:var(--cyan)"></span>Fan Speed History</div>
+  <div class="chart-container"><canvas id="chart-fan"></canvas></div>
+</div>
+
+<!-- ── PPT Power Limits ── -->
+<div class="card span2">
+  <div class="card-title"><span class="indicator" style="background:var(--orange)"></span>PPT Power Limits</div>
+  <div class="slider-group">
+    <div class="slider-row">
+      <span class="slider-label">PL1 (SPL)<small>28–80 W</small></span>
+      <input type="range" id="s-pl1" min="28" max="80" value="60" oninput="onPptSlider()">
+      <span class="slider-value" id="v-pl1">60W</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label">PL2 (SPPT)<small>32–92 W</small></span>
+      <input type="range" id="s-pl2" min="32" max="92" value="75" oninput="onPptSlider()">
+      <span class="slider-value" id="v-pl2">75W</span>
+    </div>
+    <div class="slider-row">
+      <span class="slider-label">PL3 (fPPT)<small>45–93 W</small></span>
+      <input type="range" id="s-pl3" min="45" max="93" value="86" oninput="onPptSlider()">
+      <span class="slider-value" id="v-pl3">86W</span>
+    </div>
+  </div>
+  <div class="btn-row" style="margin-top:10px">
+    <button class="btn accent" onclick="applyPpt()">Apply PPT Limits</button>
+    <button class="btn" onclick="resetPpt()">Reset Defaults</button>
+    <span style="font-size:11px;color:var(--text3);margin-left:8px" id="ppt-status"></span>
+  </div>
+</div>
+
+<!-- ── Memory ── -->
+<div class="card span2">
+  <div class="card-title"><span class="indicator" style="background:var(--blue)"></span>Memory</div>
+  <div>
+    <div class="progress-wrap">
+      <span style="font-size:11px;width:45px;color:var(--text2)">RAM</span>
+      <div class="progress-bar"><div class="progress-fill" id="ram-bar" style="background:var(--cyan);width:0%"></div></div>
+      <span class="progress-label" id="ram-label">--</span>
+    </div>
+    <div class="progress-wrap">
+      <span style="font-size:11px;width:45px;color:var(--text2)">Swap</span>
+      <div class="progress-bar"><div class="progress-fill" id="swap-bar" style="background:var(--yellow);width:0%"></div></div>
+      <span class="progress-label" id="swap-label">--</span>
+    </div>
+    <div class="progress-wrap" id="vram-wrap" style="display:none">
+      <span style="font-size:11px;width:45px;color:var(--text2)">VRAM</span>
+      <div class="progress-bar"><div class="progress-fill" id="vram-bar" style="background:#9b59b6;width:0%"></div></div>
+      <span class="progress-label" id="vram-label">--</span>
+    </div>
+    <div style="margin-top:8px;font-size:11px;color:var(--text3)">
+      Memory Freq: <span id="mem-freq" style="color:var(--text)">--</span>
+    </div>
+    <div style="margin-top:8px">
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Top Memory Consumers</div>
+      <table id="top-procs-table">
+        <thead><tr><th>Process</th><th>PID</th><th>RSS (MB)</th></tr></thead>
+        <tbody id="top-procs"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ── Fan Control ── -->
+<div class="card full">
+  <div class="card-title"><span class="indicator" style="background:var(--accent)"></span>Fan Control & Curve Editor</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+    <div style="flex:0 0 240px">
+      <div class="btn-row" style="margin-bottom:8px">
+        <button class="btn small" id="btn-fan-cpu">CPU Fan</button>
+        <button class="btn small" id="btn-fan-gpu">GPU Fan</button>
+      </div>
+      <div style="margin-bottom:8px">
+        <label class="toggle" id="toggle-fan-mode">
+          <span class="toggle-switch"></span>
+          <span id="fan-mode-label">Auto Mode</span>
+        </label>
+      </div>
+      <div style="font-size:11px;color:var(--text2);margin-bottom:4px">Manual PWM</div>
+      <div class="slider-row">
+        <input type="range" id="s-fan-pwm" min="0" max="255" value="128" style="width:140px">
+        <span class="slider-value" id="v-fan-pwm" style="min-width:40px">128</span>
+      </div>
+      <button class="btn accent small" style="margin-top:6px" onclick="applyFanPwm()">Apply PWM</button>
+      <div style="margin-top:10px;font-size:10px;color:var(--text3)" id="fan-curve-info">
+        Drag points on the curve editor →
+      </div>
+    </div>
+    <div class="fan-canvas-wrap" style="flex:1;min-width:400px">
+      <canvas id="fan-curve-canvas"></canvas>
+    </div>
+    <div style="flex:0 0 200px">
+      <div class="fan-point-editor">
+        <h4>Selected Point <span id="fan-sel-pt">-</span></h4>
+        <div class="slider-row" style="margin-bottom:4px">
+          <span style="font-size:11px;width:35px">Temp</span>
+          <input type="range" id="s-pt-temp" min="30" max="100" value="50" style="width:100px">
+          <span class="slider-value" id="v-pt-temp" style="min-width:35px">50°C</span>
+        </div>
+        <div class="slider-row">
+          <span style="font-size:11px;width:35px">PWM</span>
+          <input type="range" id="s-pt-pwm" min="0" max="255" value="128" style="width:100px">
+          <span class="slider-value" id="v-pt-pwm" style="min-width:35px">128</span>
+        </div>
+        <button class="btn accent small" style="margin-top:8px;width:100%" onclick="applyFanCurve()">Apply Fan Curve</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── CPU Control ── -->
+<div class="card span2">
+  <div class="card-title"><span class="indicator" style="background:var(--green)"></span>CPU Control</div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+    <div>
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;margin-bottom:4px">Governor</div>
+      <select id="sel-governor" onchange="onGovernorChange()">
+        <option value="powersave">Powersave</option>
+        <option value="performance">Performance</option>
+        <option value="schedutil">Schedutil</option>
+      </select>
+    </div>
+    <div>
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;margin-bottom:4px">Boost</div>
+      <label class="toggle" id="toggle-boost" onclick="onBoostToggle()">
+        <span class="toggle-switch"></span>
+        <span id="boost-label">Off</span>
+      </label>
+    </div>
+    <div>
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;margin-bottom:4px">EPP (Energy Perf)</div>
+      <select id="sel-epp" onchange="onEppChange()">
+        <option value="performance">Performance</option>
+        <option value="balance_performance">Balance Perf</option>
+        <option value="balance_power">Balance Power</option>
+        <option value="power">Power Save</option>
+      </select>
+    </div>
+    <div>
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;margin-bottom:4px">Min/Max Freq</div>
+      <span style="font-family:var(--mono);font-size:12px" id="cpu-freq-range">--</span>
+    </div>
+  </div>
+  <div style="margin-top:8px">
+    <div style="font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px">Core Frequencies (MHz)</div>
+    <div id="core-freqs" style="display:flex;flex-wrap:wrap;gap:2px;font-family:var(--mono);font-size:10px"></div>
+  </div>
+</div>
+
+<!-- ── Battery ── -->
+<div class="card span2">
+  <div class="card-title"><span class="indicator" style="background:var(--green)"></span>Battery</div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+    <div>
+      <div class="gauge-value" id="bat-pct" style="font-size:36px">--</div>
+      <div class="gauge-unit">% Capacity</div>
+      <div style="font-size:11px;color:var(--text2);margin-top:4px">
+        Status: <span id="bat-status" style="color:var(--text)">--</span>
+      </div>
+      <div style="font-size:11px;color:var(--text2)">
+        Rate: <span id="bat-rate" style="color:var(--text)">--</span>
+        &nbsp;|&nbsp; Est: <span id="bat-est" style="color:var(--text)">--</span>
+      </div>
+      <div style="font-size:11px;color:var(--text2)">
+        Voltage: <span id="bat-volt" style="color:var(--text)">--</span>
+        &nbsp;|&nbsp; Cycles: <span id="bat-cycles" style="color:var(--text)">--</span>
+      </div>
+    </div>
+    <div style="border-left:1px solid var(--border);padding-left:16px">
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;margin-bottom:4px">Charge Limit</div>
+      <div class="slider-row">
+        <input type="range" id="s-charge-limit" min="60" max="100" value="100" style="width:120px">
+        <span class="slider-value" id="v-charge-limit">100%</span>
+      </div>
+      <button class="btn accent small" style="margin-top:4px" onclick="applyChargeLimit()">Set Limit</button>
+    </div>
+    <div style="border-left:1px solid var(--border);padding-left:16px">
+      <div style="font-size:10px;color:var(--text2);text-transform:uppercase;margin-bottom:4px">Charge Mode</div>
+      <select id="sel-charge-mode" onchange="onChargeModeChange()">
+        <option value="0">Full Capacity (100%)</option>
+        <option value="1">Balanced (80%)</option>
+        <option value="2">Max Lifespan (60%)</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+</div><!-- /main -->
+
+<!-- ═══════════════ TOOLTIP ═══════════════ -->
+<div class="tooltip" id="tooltip"></div>
+
+<!-- ═══════════════ SCRIPTS ═══════════════ -->
+<script>
+// ── State ──
+const HISTORY_LEN = 90;
+let history = {
+  pkg: new Array(HISTORY_LEN).fill(null),
+  gpu: new Array(HISTORY_LEN).fill(null),
+  cpuT: new Array(HISTORY_LEN).fill(null),
+  gpuT: new Array(HISTORY_LEN).fill(null),
+  cpuFan: new Array(HISTORY_LEN).fill(null),
+  gpuFan: new Array(HISTORY_LEN).fill(null),
+};
+let currentFanTab = 'cpu';  // 'cpu' | 'gpu'
+let fanCurveData = { cpu: [], gpu: [] };
+let selectedFanPoint = -1;
+let fanDragIdx = -1;
+let currentData = null;
+
+const API = '/api';
+
+// ── Clock ──
+function updateClock() {
+  const n = new Date();
+  document.getElementById('clock').textContent =
+    n.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── API Calls ──
+async function apiStatus() {
+  try {
+    const r = await fetch(`${API}/status`);
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } catch (e) {
+    return null;
+  }
+}
+
+async function apiPost(path, body) {
+  try {
+    const r = await fetch(`${API}${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return await r.json();
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+}
+
+// ── Color helpers ──
+function tempColor(c) {
+  if (c > 90) return 'var(--red)';
+  if (c > 75) return 'var(--orange)';
+  if (c > 60) return 'var(--yellow)';
+  return 'var(--green)';
+}
+function powerColor(w, max) {
+  const r = Math.min(w / max, 1);
+  if (r > 0.8) return 'var(--red)';
+  if (r > 0.5) return 'var(--yellow)';
+  return 'var(--accent)';
+}
+
+// ── Update UI ──
+function updateUI(d) {
+  if (!d) return;
+  currentData = d;
+
+  // Connection
+  const dot = document.getElementById('status-dot');
+  dot.className = 'status-dot';
+  document.getElementById('status-text').textContent = d.can_write ? 'Live' : 'Read-only';
+
+  // Gauges
+  document.getElementById('g-pkg-pwr').textContent = d.package_power_w.toFixed(1);
+  document.getElementById('g-pkg-pwr').style.color = powerColor(d.package_power_w, 80);
+  document.getElementById('g-pkg-sub').textContent = `PL1: ${d.ppt_pl1}W`;
+
+  document.getElementById('g-gpu-pwr').textContent = d.gpu_power_w.toFixed(1);
+  document.getElementById('g-gpu-sub').textContent = d.gpu_junction_c > 0 ? `Junc: ${d.gpu_junction_c}°C` : '';
+
+  document.getElementById('g-cpu-temp').textContent = d.cpu_temp_c.toFixed(1);
+  document.getElementById('g-cpu-temp').style.color = tempColor(d.cpu_temp_c);
+  document.getElementById('g-cpu-t-sub').textContent = `Gov: ${d.governor}`;
+
+  document.getElementById('g-gpu-temp').textContent = d.gpu_temp_c.toFixed(1);
+  document.getElementById('g-gpu-temp').style.color = tempColor(d.gpu_temp_c);
+  document.getElementById('g-gpu-t-sub').textContent = d.gpu_junction_c > 0 ? `Junc: ${d.gpu_junction_c}°C` : '';
+
+  document.getElementById('g-cpu-fan').textContent = d.cpu_fan_rpm;
+  document.getElementById('g-cpu-f-sub').textContent = d.cpu_fan_mode;
+
+  document.getElementById('g-gpu-fan').textContent = d.gpu_fan_rpm;
+  document.getElementById('g-gpu-f-sub').textContent = d.gpu_fan_mode;
+
+  document.getElementById('g-bat-cap').textContent = d.bat_capacity;
+  document.getElementById('g-bat-cap').style.color = d.bat_capacity > 20 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('g-bat-sub').textContent = d.bat_status;
+
+  document.getElementById('g-cpu-freq').textContent = d.avg_freq_mhz;
+  document.getElementById('g-cpu-f-sub').textContent = d.boost ? 'Boost ON' : 'Boost OFF';
+
+  // PPT sliders
+  document.getElementById('s-pl1').value = d.ppt_pl1;
+  document.getElementById('v-pl1').textContent = d.ppt_pl1 + 'W';
+  document.getElementById('s-pl2').value = d.ppt_pl2;
+  document.getElementById('v-pl2').textContent = d.ppt_pl2 + 'W';
+  document.getElementById('s-pl3').value = d.ppt_pl3;
+  document.getElementById('v-pl3').textContent = d.ppt_pl3 + 'W';
+
+  // CPU
+  document.getElementById('sel-governor').value = d.governor;
+  const boostToggle = document.getElementById('toggle-boost');
+  if (d.boost) boostToggle.classList.add('on'); else boostToggle.classList.remove('on');
+  document.getElementById('boost-label').textContent = d.boost ? 'ON' : 'OFF';
+  document.getElementById('sel-epp').value = d.epp || 'balance_power';
+  document.getElementById('cpu-freq-range').textContent =
+    `${d.cpu_min_freq_mhz}–${d.cpu_max_freq_mhz} MHz`;
+
+  // Core freqs
+  const cfDiv = document.getElementById('core-freqs');
+  cfDiv.innerHTML = d.core_freqs.map((f, i) => {
+    const pct = (f - d.cpu_min_freq_mhz) / (d.cpu_max_freq_mhz - d.cpu_min_freq_mhz);
+    const color = pct > 0.8 ? '#e63946' : pct > 0.4 ? '#ffa502' : '#2ed573';
+    return `<span style="background:${color};width:${Math.max(3,pct*100)}%;height:14px;display:inline-block;border-radius:2px;margin:1px" title="Core ${i}: ${f} MHz"></span>`;
+  }).join('');
+
+  // Memory
+  document.getElementById('ram-bar').style.width = d.ram_pct + '%';
+  document.getElementById('ram-label').textContent =
+    `${d.ram_used_gb.toFixed(1)} / ${d.ram_total_gb.toFixed(1)} GB (${d.ram_pct}%)`;
+  document.getElementById('swap-bar').style.width = d.swap_pct + '%';
+  document.getElementById('swap-label').textContent =
+    `${(d.swap_used_kb/(1024*1024)).toFixed(1)} / ${(d.swap_total_kb/(1024*1024)).toFixed(1)} GB`;
+  document.getElementById('mem-freq').textContent = d.mem_freq || 'N/A';
+
+  // VRAM
+  if (d.vram) {
+    const vw = document.getElementById('vram-wrap');
+    vw.style.display = 'flex';
+    const vpct = (d.vram.used_mb / d.vram.total_mb * 100).toFixed(1);
+    document.getElementById('vram-bar').style.width = vpct + '%';
+    document.getElementById('vram-label').textContent =
+      `${d.vram.used_mb} / ${d.vram.total_mb} MB (${vpct}%)`;
+  }
+
+  // Top procs
+  const tp = document.getElementById('top-procs');
+  tp.innerHTML = (d.top_procs || []).map(p =>
+    `<tr><td>${p.name}</td><td>${p.pid}</td><td style="text-align:right">${p.rss_mb.toFixed(0)}</td></tr>`
+  ).join('');
+
+  // Battery
+  document.getElementById('bat-pct').textContent = d.bat_capacity + '%';
+  document.getElementById('bat-pct').style.color = d.bat_capacity > 20 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('bat-status').textContent = d.bat_status;
+  document.getElementById('bat-rate').textContent =
+    (d.battery_power_w >= 0 ? '+' : '') + d.battery_power_w.toFixed(1) + 'W';
+  if (d.bat_est_minutes > 0) {
+    const h = Math.floor(d.bat_est_minutes / 60);
+    const m = Math.round(d.bat_est_minutes % 60);
+    document.getElementById('bat-est').textContent = h > 0 ? `${h}h ${m}m` : `${m}m`;
+  } else {
+    document.getElementById('bat-est').textContent = '--';
+  }
+  document.getElementById('bat-volt').textContent = d.bat_voltage.toFixed(1) + 'V';
+  document.getElementById('bat-cycles').textContent = d.bat_cycles >= 0 ? d.bat_cycles : '--';
+  document.getElementById('s-charge-limit').value = d.bat_charge_limit;
+  document.getElementById('v-charge-limit').textContent = d.bat_charge_limit + '%';
+  document.getElementById('sel-charge-mode').value = String(d.bat_charge_mode);
+
+  // Fan curve data
+  fanCurveData.cpu = d.cpu_fan_curve || [];
+  fanCurveData.gpu = d.gpu_fan_curve || [];
+
+  // Update current fan tab display
+  updateFanDisplay(d);
+}
+
+function updateFanDisplay(d) {
+  const isCpu = currentFanTab === 'cpu';
+  const curve = isCpu ? d.cpu_fan_curve : d.gpu_fan_curve;
+  const rpm = isCpu ? d.cpu_fan_rpm : d.gpu_fan_rpm;
+  const mode = isCpu ? d.cpu_fan_mode : d.gpu_fan_mode;
+  const temp = isCpu ? d.cpu_temp_c : d.gpu_temp_c;
+
+  document.getElementById('btn-fan-cpu').className = 'btn small' + (isCpu ? ' accent' : '');
+  document.getElementById('btn-fan-gpu').className = 'btn small' + (!isCpu ? ' accent' : '');
+
+  const toggle = document.getElementById('toggle-fan-mode');
+  if (mode === 'custom') toggle.classList.add('on'); else toggle.classList.remove('on');
+  document.getElementById('fan-mode-label').textContent =
+    mode === 'custom' ? 'Custom Curve' : 'Auto Mode';
+
+  document.getElementById('fan-curve-info').textContent =
+    `${isCpu ? 'CPU' : 'GPU'} Fan: ${rpm} RPM | Mode: ${mode} | Temp: ${temp}°C`;
+
+  // Default PWM slider
+  if (curve && curve.length > 0) {
+    document.getElementById('s-fan-pwm').value = curve[3]?.pwm || 128;
+    document.getElementById('v-fan-pwm').textContent = curve[3]?.pwm || 128;
+  }
+
+  drawFanCurve();
+}
+
+// ── History ──
+function pushHistory(d) {
+  const fields = ['pkg','gpu','cpuT','gpuT','cpuFan','gpuFan'];
+  const vals = [d.package_power_w, d.gpu_power_w, d.cpu_temp_c, d.gpu_temp_c, d.cpu_fan_rpm, d.gpu_fan_rpm];
+  for (let i = 0; i < fields.length; i++) {
+    history[fields[i]].push(vals[i]);
+    if (history[fields[i]].length > HISTORY_LEN) history[fields[i]].shift();
+  }
+}
+
+// ── Charts ──
+function drawChart(canvasId, datasets, yLabel, yMax) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+
+  // Background
+  ctx.fillStyle = '#1a1a22';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid
+  const pad = { top: 24, right: 20, bottom: 28, left: 55 };
+  const pw = W - pad.left - pad.right;
+  const ph = H - pad.top - pad.bottom;
+
+  ctx.strokeStyle = '#222';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (ph * i / 4);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(W - pad.right, y);
+    ctx.stroke();
+    ctx.fillStyle = '#555';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(Math.round(yMax * (1 - i/4)), pad.left - 6, y + 3);
+  }
+
+  // Y label
+  ctx.save();
+  ctx.translate(10, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = '#666';
+  ctx.font = '9px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(yLabel, 0, 0);
+  ctx.restore();
+
+  // Clip region
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad.left, pad.top, pw, ph);
+  ctx.clip();
+
+  // Data lines
+  for (const ds of datasets) {
+    const pts = ds.data;
+    if (!pts || pts.length < 2) continue;
+
+    ctx.strokeStyle = ds.color;
+    ctx.lineWidth = ds.width || 2;
+    ctx.beginPath();
+    let first = true;
+    for (let i = 0; i < pts.length; i++) {
+      if (pts[i] === null || pts[i] === undefined) { first = true; continue; }
+      const x = pad.left + (pw * i / (pts.length - 1));
+      const y = pad.top + ph - (ph * Math.min(pts[i], yMax) / yMax);
+      if (first) { ctx.moveTo(x, y); first = false; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Glow
+    ctx.strokeStyle = ds.color + '33';
+    ctx.lineWidth = (ds.width || 2) + 4;
+    ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // Legend
+  let lx = W - pad.right - 10;
+  let ly = pad.top + 4;
+  for (const ds of datasets) {
+    ctx.fillStyle = ds.color;
+    ctx.fillRect(lx - 80, ly, 12, 12);
+    ctx.fillStyle = '#aaa';
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(ds.label, lx - 6, ly + 10);
+    ly += 16;
+  }
+}
+
+function drawCharts() {
+  drawChart('chart-power', [
+    { label: 'Package Power (W)', data: history.pkg, color: '#e63946', width: 2.5 },
+    { label: 'GPU Power (W)', data: history.gpu, color: '#1e90ff', width: 2 },
+    { label: 'CPU Temp (°C)', data: history.cpuT, color: '#ffa502', width: 1.5 },
+    { label: 'GPU Temp (°C)', data: history.gpuT, color: '#2ed573', width: 1.5 },
+  ], 'W / °C', 100);
+
+  drawChart('chart-fan', [
+    { label: 'CPU Fan (RPM)', data: history.cpuFan, color: '#e63946', width: 2 },
+    { label: 'GPU Fan (RPM)', data: history.gpuFan, color: '#1e90ff', width: 2 },
+  ], 'RPM', 8000);
+}
+
+// ── Fan Curve Editor ──
+function drawFanCurve() {
+  const canvas = document.getElementById('fan-curve-canvas');
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height;
+
+  ctx.fillStyle = '#1a1a22';
+  ctx.fillRect(0, 0, W, H);
+
+  const pad = { top: 20, right: 20, bottom: 32, left: 40 };
+  const pw = W - pad.left - pad.right;
+  const ph = H - pad.top - pad.bottom;
+
+  // Grid
+  for (let t = 30; t <= 100; t += 10) {
+    const x = pad.left + (pw * (t - 30) / 70);
+    ctx.strokeStyle = '#1f1f2a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, pad.top);
+    ctx.lineTo(x, pad.top + ph);
+    ctx.stroke();
+    ctx.fillStyle = '#555';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(t + '°C', x, pad.top + ph + 14);
+  }
+  for (let p = 0; p <= 100; p += 20) {
+    const y = pad.top + ph - (ph * p / 100);
+    ctx.strokeStyle = '#1f1f2a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(pad.left + pw, y);
+    ctx.stroke();
+    ctx.fillStyle = '#555';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(p + '%', pad.left - 6, y + 3);
+  }
+
+  // Labels
+  ctx.fillStyle = '#666';
+  ctx.font = '10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('Temperature', W / 2, H - 4);
+
+  ctx.save();
+  ctx.translate(10, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Fan PWM %', 0, 0);
+  ctx.restore();
+
+  // Curve
+  const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+  if (curve && curve.length >= 2) {
+    ctx.strokeStyle = '#e63946';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, pad.top + ph);
+    for (let i = 0; i < curve.length; i++) {
+      const x = pad.left + (pw * (curve[i].temp - 30) / 70);
+      const y = pad.top + ph - (ph * curve[i].pwm / 255);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Glow
+    ctx.strokeStyle = 'rgba(230,57,70,0.2)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    // Fill under curve
+    ctx.lineTo(pad.left + pw, pad.top + ph);
+    ctx.lineTo(pad.left, pad.top + ph);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(230,57,70,0.08)';
+    ctx.fill();
+
+    // Points
+    for (let i = 0; i < curve.length; i++) {
+      const x = pad.left + (pw * (curve[i].temp - 30) / 70);
+      const y = pad.top + ph - (ph * curve[i].pwm / 255);
+      const r = i === selectedFanPoint ? 8 : 5;
+
+      ctx.fillStyle = i === selectedFanPoint ? '#fff' : '#e63946';
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Current temp indicator
+    if (currentData) {
+      const curTemp = currentFanTab === 'cpu' ? currentData.cpu_temp_c : currentData.gpu_temp_c;
+      const cx = pad.left + (pw * (curTemp - 30) / 70);
+      if (cx >= pad.left && cx <= pad.left + pw) {
+        // Find interpolated PWM
+        let interpPwm = 0;
+        for (let i = 0; i < curve.length - 1; i++) {
+          if (curTemp >= curve[i].temp && curTemp <= curve[i+1].temp) {
+            const frac = (curTemp - curve[i].temp) / (curve[i+1].temp - curve[i].temp);
+            interpPwm = curve[i].pwm + frac * (curve[i+1].pwm - curve[i].pwm);
+            break;
+          }
+        }
+        const cy = pad.top + ph - (ph * interpPwm / 255);
+        ctx.strokeStyle = '#ffa502';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, pad.top);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#ffa502';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#fff';
+        ctx.font = '10px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${curTemp.toFixed(0)}°C`, cx, cy - 12);
+      }
+    }
+  }
+}
+
+// ── Fan Curve Point Selection ──
+function setupFanCanvasEvents() {
+  const canvas = document.getElementById('fan-curve-canvas');
+  if (!canvas) return;
+
+  canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const W = rect.width, H = rect.height;
+    const pad = { top: 20, right: 20, bottom: 32, left: 40 };
+    const pw = W - pad.left - pad.right;
+    const ph = H - pad.top - pad.bottom;
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+    if (!curve || curve.length === 0) return;
+
+    let minDist = Infinity;
+    let closest = -1;
+    for (let i = 0; i < curve.length; i++) {
+      const x = pad.left + (pw * (curve[i].temp - 30) / 70);
+      const y = pad.top + ph - (ph * curve[i].pwm / 255);
+      const dist = Math.sqrt((mx - x) ** 2 + (my - y) ** 2);
+      if (dist < minDist) { minDist = dist; closest = i; }
+    }
+    if (minDist < 15) {
+      selectedFanPoint = closest;
+      fanDragIdx = closest;
+      updateFanPointEditor();
+      drawFanCurve();
+    } else {
+      selectedFanPoint = -1;
+      fanDragIdx = -1;
+      updateFanPointEditor();
+      drawFanCurve();
+    }
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (fanDragIdx < 0) return;
+    const rect = canvas.getBoundingClientRect();
+    const W = rect.width, H = rect.height;
+    const pad = { top: 20, right: 20, bottom: 32, left: 40 };
+    const pw = W - pad.left - pad.right;
+    const ph = H - pad.top - pad.bottom;
+    const mx = Math.max(0, Math.min(W, e.clientX - rect.left));
+    const my = Math.max(0, Math.min(H, e.clientY - rect.top));
+
+    const temp = Math.round(30 + (mx - pad.left) / pw * 70);
+    const pwm = Math.round((1 - (my - pad.top) / ph) * 255);
+    const clampedTemp = Math.max(30, Math.min(100, temp));
+    const clampedPwm = Math.max(0, Math.min(255, pwm));
+
+    const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+    if (!curve || fanDragIdx >= curve.length) return;
+
+    // Enforce monotonicity
+    if (fanDragIdx > 0 && clampedTemp <= curve[fanDragIdx - 1].temp) return;
+    if (fanDragIdx < curve.length - 1 && clampedTemp >= curve[fanDragIdx + 1].temp) return;
+
+    curve[fanDragIdx].temp = clampedTemp;
+    curve[fanDragIdx].pwm = clampedPwm;
+    curve[fanDragIdx].pct = Math.round(clampedPwm * 100 / 255);
+
+    if (currentFanTab === 'cpu') fanCurveData.cpu = curve;
+    else fanCurveData.gpu = curve;
+
+    updateFanPointEditor();
+    drawFanCurve();
+  });
+
+  canvas.addEventListener('mouseup', () => { fanDragIdx = -1; });
+  canvas.addEventListener('mouseleave', () => { fanDragIdx = -1; });
+}
+
+function updateFanPointEditor() {
+  const el = document.getElementById('fan-sel-pt');
+  const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+
+  if (selectedFanPoint >= 0 && curve && selectedFanPoint < curve.length) {
+    el.textContent = `#${selectedFanPoint + 1}`;
+    document.getElementById('s-pt-temp').value = curve[selectedFanPoint].temp;
+    document.getElementById('v-pt-temp').textContent = curve[selectedFanPoint].temp + '°C';
+    document.getElementById('s-pt-pwm').value = curve[selectedFanPoint].pwm;
+    document.getElementById('v-pt-pwm').textContent = curve[selectedFanPoint].pwm;
+  } else {
+    el.textContent = '-';
+  }
+}
+
+// Point editor slider events
+document.getElementById('s-pt-temp').addEventListener('input', function() {
+  const v = parseInt(this.value);
+  document.getElementById('v-pt-temp').textContent = v + '°C';
+  if (selectedFanPoint >= 0) {
+    const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+    if (curve && selectedFanPoint < curve.length) {
+      curve[selectedFanPoint].temp = v;
+      drawFanCurve();
+    }
+  }
+});
+document.getElementById('s-pt-pwm').addEventListener('input', function() {
+  const v = parseInt(this.value);
+  document.getElementById('v-pt-pwm').textContent = v;
+  if (selectedFanPoint >= 0) {
+    const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+    if (curve && selectedFanPoint < curve.length) {
+      curve[selectedFanPoint].pwm = v;
+      curve[selectedFanPoint].pct = Math.round(v * 100 / 255);
+      drawFanCurve();
+    }
+  }
+});
+
+// ── Actions ──
+async function applyPpt() {
+  const pl1 = parseInt(document.getElementById('s-pl1').value);
+  const pl2 = parseInt(document.getElementById('s-pl2').value);
+  const pl3 = parseInt(document.getElementById('s-pl3').value);
+  const st = document.getElementById('ppt-status');
+
+  if (pl1 > pl2) { st.textContent = 'PL1 must be ≤ PL2'; st.style.color = 'var(--red)'; return; }
+  if (pl2 > pl3) { st.textContent = 'PL2 must be ≤ PL3'; st.style.color = 'var(--red)'; return; }
+
+  st.textContent = 'Applying...';
+  st.style.color = 'var(--yellow)';
+  const r = await apiPost('/ppt/set', { pl1, pl2, pl3 });
+  if (r.ok) {
+    st.textContent = `Applied: ${r.current.pl1}/${r.current.pl2}/${r.current.pl3} W`;
+    st.style.color = 'var(--green)';
+  } else {
+    st.textContent = 'Failed: ' + (r.errors?.join(', ') || r.error || 'unknown');
+    st.style.color = 'var(--red)';
+  }
+}
+
+async function resetPpt() {
+  const r = await apiPost('/ppt/reset');
+  if (r.ok) {
+    document.getElementById('s-pl1').value = r.current.pl1;
+    document.getElementById('s-pl2').value = r.current.pl2;
+    document.getElementById('s-pl3').value = r.current.pl3;
+    document.getElementById('v-pl1').textContent = r.current.pl1 + 'W';
+    document.getElementById('v-pl2').textContent = r.current.pl2 + 'W';
+    document.getElementById('v-pl3').textContent = r.current.pl3 + 'W';
+    document.getElementById('ppt-status').textContent = 'Reset to defaults';
+    document.getElementById('ppt-status').style.color = 'var(--green)';
+  }
+}
+
+function onPptSlider() {
+  document.getElementById('v-pl1').textContent = document.getElementById('s-pl1').value + 'W';
+  document.getElementById('v-pl2').textContent = document.getElementById('s-pl2').value + 'W';
+  document.getElementById('v-pl3').textContent = document.getElementById('s-pl3').value + 'W';
+}
+
+async function applyFanCurve() {
+  const curve = currentFanTab === 'cpu' ? fanCurveData.cpu : fanCurveData.gpu;
+  const r = await apiPost('/fan/curve', {
+    target: currentFanTab,
+    points: curve.map(p => ({ temp: p.temp, pwm: p.pwm })),
+  });
+  if (r.ok) {
+    document.getElementById('fan-curve-info').textContent = 'Fan curve applied!';
+    setTimeout(() => { if (currentData) updateFanDisplay(currentData); }, 1500);
+  } else {
+    document.getElementById('fan-curve-info').textContent = 'Failed to apply!';
+  }
+}
+
+async function applyFanPwm() {
+  const pwm = parseInt(document.getElementById('s-fan-pwm').value);
+  const r = await apiPost('/fan/pwm', { target: currentFanTab, pwm });
+  if (r.ok) {
+    document.getElementById('fan-curve-info').textContent = `PWM ${pwm} applied`;
+  }
+}
+document.getElementById('s-fan-pwm').addEventListener('input', function() {
+  document.getElementById('v-fan-pwm').textContent = this.value;
+});
+
+document.getElementById('btn-fan-cpu').addEventListener('click', () => {
+  currentFanTab = 'cpu';
+  if (currentData) updateFanDisplay(currentData);
+});
+document.getElementById('btn-fan-gpu').addEventListener('click', () => {
+  currentFanTab = 'gpu';
+  if (currentData) updateFanDisplay(currentData);
+});
+document.getElementById('toggle-fan-mode').addEventListener('click', async () => {
+  const mode = currentFanTab === 'cpu'
+    ? (currentData?.cpu_fan_mode === 'custom' ? 'auto' : 'custom')
+    : (currentData?.gpu_fan_mode === 'custom' ? 'auto' : 'custom');
+  await apiPost('/fan/mode', { target: currentFanTab, mode });
+  setTimeout(() => poll(), 500);
+});
+
+async function applyProfile(name) {
+  await apiPost('/profile/apply', { name });
+  document.querySelectorAll('.profile-btn').forEach(b => b.classList.remove('active'));
+  const el = document.getElementById('prof-' + name);
+  if (el) el.classList.add('active');
+  setTimeout(() => poll(), 500);
+}
+
+async function onGovernorChange() {
+  const gov = document.getElementById('sel-governor').value;
+  await apiPost('/cpu/governor', { governor: gov });
+}
+async function onBoostToggle() {
+  const cur = document.getElementById('toggle-boost').classList.contains('on');
+  await apiPost('/cpu/boost', { enabled: !cur });
+  setTimeout(() => poll(), 300);
+}
+async function onEppChange() {
+  const epp = document.getElementById('sel-epp').value;
+  await apiPost('/cpu/epp', { epp });
+}
+
+async function applyChargeLimit() {
+  const pct = parseInt(document.getElementById('s-charge-limit').value);
+  await apiPost('/battery/limit', { percent: pct });
+}
+document.getElementById('s-charge-limit').addEventListener('input', function() {
+  document.getElementById('v-charge-limit').textContent = this.value + '%';
+});
+
+async function onChargeModeChange() {
+  const mode = parseInt(document.getElementById('sel-charge-mode').value);
+  await apiPost('/battery/mode', { mode });
+}
+
+// ── Resize ──
+window.addEventListener('resize', () => {
+  drawCharts();
+  drawFanCurve();
+});
+
+// ── Poll Loop ──
+async function poll() {
+  const d = await apiStatus();
+  if (d) {
+    pushHistory(d);
+    updateUI(d);
+    drawCharts();
+    drawFanCurve();
+  }
+}
+
+// ── Init ──
+function init() {
+  setupFanCanvasEvents();
+  poll();
+  setInterval(poll, 1000);
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>

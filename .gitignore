@@ -1,0 +1,13 @@
+# Build artifacts
+build/CMakeFiles/
+build/CMakeCache.txt
+build/cmake_install.cmake
+build/Makefile
+build/__pycache__/
+*.pyc
+__pycache__/
+
+# IDE
+.claude/
+.vscode/
+.idea/
