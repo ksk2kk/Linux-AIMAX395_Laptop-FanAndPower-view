@@ -30,9 +30,25 @@ std::vector<std::string> validate(int pl1, int pl2, int pl3) {
     return errors;
 }
 
-bool set_pl1(int value) { return sysfs::write_int(sysfs::PPT_PL1, value); }
-bool set_pl2(int value) { return sysfs::write_int(sysfs::PPT_PL2, value); }
-bool set_pl3(int value) { return sysfs::write_int(sysfs::PPT_PL3, value); }
+bool set_pl1(int value) {
+    bool ok = sysfs::write_int(sysfs::PPT_PL1, value);
+    // Also write to asus-nb-wmi path for redundancy
+    if (sysfs::path_exists(sysfs::PPT_NB_PL1))
+        sysfs::write_int(sysfs::PPT_NB_PL1, value);
+    return ok;
+}
+bool set_pl2(int value) {
+    bool ok = sysfs::write_int(sysfs::PPT_PL2, value);
+    if (sysfs::path_exists(sysfs::PPT_NB_PL2))
+        sysfs::write_int(sysfs::PPT_NB_PL2, value);
+    return ok;
+}
+bool set_pl3(int value) {
+    bool ok = sysfs::write_int(sysfs::PPT_PL3, value);
+    if (sysfs::path_exists(sysfs::PPT_NB_PL3))
+        sysfs::write_int(sysfs::PPT_NB_PL3, value);
+    return ok;
+}
 
 bool set_all(int pl1, int pl2, int pl3) {
     bool ok = true;

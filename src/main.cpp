@@ -14,6 +14,8 @@
 #include <filesystem>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <thread>
+#include <chrono>
 
 static void print_usage() {
     std::cout << "rogpower - ROG Flow X Power Control (AMD AI Max 395)" << std::endl;
@@ -144,11 +146,30 @@ int main(int argc, char* argv[]) {
         std::cout << "Press Ctrl+C to stop." << std::endl;
         std::cout << std::endl;
 
+        // Launch Python server first (in background)
+        std::vector<std::string> args = {"python3", script, "--port", port, "--host", "0.0.0.0"};
+        std::vector<const char*> cargs;
+        for (auto& a : args) cargs.push_back(a.c_str());
+        cargs.push_back(nullptr);
+
+        pid_t server_pid = fork();
+        if (server_pid == 0) {
+            execvp("python3", const_cast<char* const*>(cargs.data()));
+            std::cerr << "Failed to start Python server. Make sure python3 is installed." << std::endl;
+            _exit(1);
+        } else if (server_pid < 0) {
+            std::cerr << "Failed to fork server process" << std::endl;
+            return 1;
+        }
+
+        // Wait a moment for server to start
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+
         if (open_browser) {
-            // Try to open browser (non-blocking)
+            // Open browser after server is running
             std::string url = "http://localhost:" + port;
-            pid_t pid = fork();
-            if (pid == 0) {
+            pid_t browser_pid = fork();
+            if (browser_pid == 0) {
                 // Child: try multiple browsers
                 execlp("xdg-open", "xdg-open", url.c_str(), nullptr);
                 execlp("open", "open", url.c_str(), nullptr);
@@ -156,25 +177,9 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Launch Python server
-        std::vector<std::string> args = {"python3", script, "--port", port, "--host", "0.0.0.0"};
-        std::vector<const char*> cargs;
-        for (auto& a : args) cargs.push_back(a.c_str());
-        cargs.push_back(nullptr);
-
-        pid_t pid = fork();
-        if (pid == 0) {
-            execvp("python3", const_cast<char* const*>(cargs.data()));
-            std::cerr << "Failed to start Python server. Make sure python3 is installed." << std::endl;
-            _exit(1);
-        } else if (pid > 0) {
-            // Wait for child
-            int status;
-            waitpid(pid, &status, 0);
-        } else {
-            std::cerr << "Failed to fork" << std::endl;
-            return 1;
-        }
+        // Wait for server to finish
+        int status;
+        waitpid(server_pid, &status, 0);
         return 0;
     }
 

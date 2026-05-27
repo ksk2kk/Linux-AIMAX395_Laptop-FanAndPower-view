@@ -42,6 +42,11 @@ inline const std::string PPT_PL2 = "/sys/devices/virtual/firmware-attributes/asu
 inline const std::string PPT_PL3 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value";
 inline const std::string CHARGE_MODE = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/charge_mode/current_value";
 
+// Alternative PPT paths via asus-nb-wmi (for better EC compatibility)
+inline const std::string PPT_NB_PL1 = "/sys/devices/platform/asus-nb-wmi/ppt_pl1_spl";
+inline const std::string PPT_NB_PL2 = "/sys/devices/platform/asus-nb-wmi/ppt_pl2_sppt";
+inline const std::string PPT_NB_PL3 = "/sys/devices/platform/asus-nb-wmi/ppt_fppt";
+
 std::string cpu_path(int cpu_id, const std::string& attr);
 
 } // namespace sysfs
