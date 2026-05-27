@@ -495,7 +495,11 @@ def temp_class(c):
 
 class RogPopup(Gtk.Window):
     def __init__(self, app):
-        super().__init__(type=Gtk.WindowType.POPUP)
+        # Use TOPLEVEL (not POPUP) to avoid GDK freeze/thaw mismatch —
+        # Gtk POPUP windows have internal freeze semantics that break when
+        # show_all() is not called during __init__. TOPLEVEL + type_hint
+        # POPUP_MENU gives us popup-like behavior with correct freeze handling.
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.app = app
         self.set_name("rog-popup")
         self.set_default_size(320, 520)
@@ -504,6 +508,7 @@ class RogPopup(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
+        self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
 
         # Styling
         style_ctx = self.get_style_context()
@@ -517,6 +522,9 @@ class RogPopup(Gtk.Window):
         )
 
         self.connect("focus-out-event", self._on_focus_out)
+
+        # Track last interaction time to avoid resetting user's slider position
+        self._slider_last_interaction = 0.0
 
         # ── Build UI ──
         self.main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -533,7 +541,12 @@ class RogPopup(Gtk.Window):
         self._build_separator()
         self._build_bottom()
 
-        self.show_all()
+        # DO NOT call show_all() here. The popup must remain hidden on startup.
+        # Widgets become visible only via show_all() inside _toggle_popup() —
+        # this avoids the Gdk "window appears at 0,0" bug caused by
+        # show_all()+hide() running before the GTK main loop starts.
+        # (We deliberately rely on _toggle_popup calling show_all() later.)
+        self._built = True
 
     # ── Header ──
     def _build_header(self):
@@ -543,7 +556,8 @@ class RogPopup(Gtk.Window):
 
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title = Gtk.Label()
-        title.set_markup('<span class="header-title">ROG<span foreground="#ff4757">FLOW</span>X</span>')
+        # Pango markup does NOT support CSS class= attribute — use inline styling
+        title.set_markup('<span font_weight="heavy" font_size="xx-large">ROG<span foreground="#ff4757">FLOW</span>X</span>')
         title.set_halign(Gtk.Align.START)
         left.pack_start(title, False, False, 0)
 
@@ -687,6 +701,8 @@ class RogPopup(Gtk.Window):
         self.fan_pwm_slider.set_draw_value(False)
         self.fan_pwm_slider.set_size_request(160, -1)
         self.fan_pwm_slider.connect("value-changed", self._on_pwm_slider)
+        # Apply on button-release so dragging the slider is live:
+        self.fan_pwm_slider.connect("button-release-event", self._on_pwm_release)
         slider_row.pack_start(self.fan_pwm_slider, True, True, 0)
 
         self.fan_pwm_value = Gtk.Label(label="128")
@@ -791,34 +807,66 @@ class RogPopup(Gtk.Window):
                 ctx_gpu.add_class(cls)
                 ctx_cpu.remove_class(cls)
 
-        # Update mode button
+        # When switching target, force a slider sync from the other fan's curve
+        self._slider_last_interaction = 0.0
         data = self.app.monitor.get_cached()
         if data:
             self._update_fan_ui(data)
 
     def _toggle_fan_mode(self, btn):
-        data = self.app.monitor.get_cached()
-        if not data or not data["can_write"]:
-            return
+        try:
+            data = self.app.monitor.get_cached()
+            if not data or not data["can_write"]:
+                return
 
-        target = self.app.fan_target
-        key = f"{target}_fan_mode"
-        current = data.get(key, "auto")
-        new_mode = "auto" if current == "custom" else "custom"
-        self.app.set_fan_mode(target, new_mode)
+            target = self.app.fan_target
+            key = f"{target}_fan_mode"
+            current = data.get(key, "auto")
+            new_mode = "auto" if current == "custom" else "custom"
+            # Mark interaction so periodic update doesn't immediately overwrite slider
+            self._slider_last_interaction = time.monotonic() + 2.0
+            self.app.set_fan_mode(target, new_mode)
+        except Exception as e:
+            print(f"  [ERR] toggle fan mode: {e}", file=sys.stderr)
 
     def _on_pwm_slider(self, scale):
-        self.fan_pwm_value.set_text(str(int(scale.get_value())))
+        try:
+            self.fan_pwm_value.set_text(str(int(scale.get_value())))
+            # Track user interaction so periodic updates don't fight the user
+            self._slider_last_interaction = time.monotonic()
+        except Exception as e:
+            print(f"  [ERR] slider change: {e}", file=sys.stderr)
+
+    def _on_pwm_release(self, scale, event):
+        """Apply the PWM setting as soon as the slider drag ends."""
+        try:
+            pwm = int(self.fan_pwm_slider.get_value())
+            self._slider_last_interaction = time.monotonic()
+            self.app.set_fan_pwm(self.app.fan_target, pwm)
+        except Exception as e:
+            print(f"  [ERR] slider release: {e}", file=sys.stderr)
+        return False  # propagate event
 
     def _apply_fan_pwm(self, btn):
-        pwm = int(self.fan_pwm_slider.get_value())
-        self.app.set_fan_pwm(self.app.fan_target, pwm)
+        try:
+            pwm = int(self.fan_pwm_slider.get_value())
+            self._slider_last_interaction = time.monotonic()
+            self.app.set_fan_pwm(self.app.fan_target, pwm)
+        except Exception as e:
+            print(f"  [ERR] apply fan pwm: {e}", file=sys.stderr)
 
     def _open_web_ui(self, btn):
-        subprocess.Popen(["xdg-open", "http://localhost:8080"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        """Handler for the 'Open Web UI' button inside the popup panel."""
+        try:
+            self.app._do_open_web_ui()
+        except Exception as e:
+            print(f"  [ERR] popup open web UI: {e}", file=sys.stderr)
 
     def _on_focus_out(self, widget, event):
-        self.hide()
+        try:
+            self.hide()
+        except Exception as e:
+            print(f"  [ERR] focus-out hide: {e}", file=sys.stderr)
         return True
 
     # ── Update UI ──
@@ -855,8 +903,18 @@ class RogPopup(Gtk.Window):
 
             # Color
             color_class = w["color_fn"](d) if callable(w["color_fn"]) else ""
-            if color_class:
-                w["value"].set_markup(f'<span class="{color_class}">{text}</span>')
+            # Pango markup: class= is not valid; use foreground=#RRGGBB
+            PANGO_COLORS = {
+                "color-green":   "#2ed573",
+                "color-yellow":  "#ffa502",
+                "color-orange":  "#ff6348",
+                "color-red":     "#ff4757",
+                "color-accent":  "#e63946",
+                "color-cyan":    "#1e90ff",
+            }
+            fg = PANGO_COLORS.get(color_class)
+            if fg:
+                w["value"].set_markup(f'<span foreground="{fg}">{text}</span>')
             else:
                 w["value"].set_text(text)
 
@@ -887,18 +945,24 @@ class RogPopup(Gtk.Window):
         mode = d["cpu_fan_mode"] if is_cpu else d["gpu_fan_mode"]
         temp = d["cpu_temp_c"] if is_cpu else d["gpu_temp_c"]
 
+        # Update info label and mode button text (cheap, always safe)
         self.fan_info_label.set_text(
             f"{'CPU' if is_cpu else 'GPU'} Fan: {rpm} RPM | Temp: {temp:.0f}°C | {mode.title()}"
         )
-
         self.btn_fan_mode.set_label(mode.title())
 
-        # Set slider from current curve mid-point
-        curve = d["cpu_fan_curve"] if is_cpu else d["gpu_fan_curve"]
-        if curve and len(curve) > 3:
-            mid_pwm = curve[3].get("pwm", 128)
-            self.fan_pwm_slider.set_value(mid_pwm)
-            self.fan_pwm_value.set_text(str(mid_pwm))
+        # Only update the slider position if the user has NOT interacted with it
+        # in the last 3 seconds. Otherwise the periodic update fights the user's
+        # drag and makes the slider "bounce back".
+        elapsed = time.monotonic() - self._slider_last_interaction
+        if elapsed > 3.0:
+            curve = d["cpu_fan_curve"] if is_cpu else d["gpu_fan_curve"]
+            if curve and len(curve) > 3:
+                mid_pwm = curve[3].get("pwm", 128)
+                # Only write if it actually changed (avoid unnecessary GTK signal storms)
+                if int(self.fan_pwm_slider.get_value()) != mid_pwm:
+                    self.fan_pwm_slider.set_value(mid_pwm)
+                    self.fan_pwm_value.set_text(str(mid_pwm))
 
 
 # ─── Tray Application ────────────────────────────────────────────────────────────
@@ -946,8 +1010,10 @@ class RogTrayApp:
         # UI update timer (every 1s)
         GLib.timeout_add(1000, self._update_ui)
 
-        # Create popup window (hidden initially)
-        self.popup = RogPopup(self)
+        # Popup window is created LAZILY on first toggle — creating a Gtk.Window
+        # (even hidden) triggers Gtk/Gdk freeze-thaw machinery that produces
+        # CRITICAL warnings when running under sudo (root X context).
+        # self.popup remains None until the user actually clicks the tray.
 
         print()
         print("═" * 52)
@@ -1011,12 +1077,9 @@ class RogTrayApp:
 
         menu.append(Gtk.SeparatorMenuItem())
 
-        # Open Web UI
+        # Open Web UI (launch server first if not running)
         item_web = Gtk.MenuItem(label="Open Web UI")
-        item_web.connect("activate", lambda w: subprocess.Popen(
-            ["xdg-open", "http://localhost:8080"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        ))
+        item_web.connect("activate", self._open_web_from_menu)
         menu.append(item_web)
 
         menu.append(Gtk.SeparatorMenuItem())
@@ -1030,65 +1093,200 @@ class RogTrayApp:
         return menu
 
     # ── Actions ──
+    def _ensure_popup(self):
+        """Create the popup window on first use (lazy init)."""
+        if self.popup is None:
+            try:
+                self.popup = RogPopup(self)
+            except Exception as e:
+                print(f"  [ERR] create popup: {e}", file=sys.stderr)
+
     def _toggle_popup(self, widget=None):
+        self._ensure_popup()
         if not self.popup:
             return
         if self.popup.get_visible():
             self.popup.hide()
         else:
-            self._position_popup()
-            self.popup.show_all()
-            self.popup.present()
+            try:
+                # show_all MUST happen before move(), because move() requires
+                # the window to be realized; show_all() realizes it.
+                self.popup.show_all()
+                self._position_popup()
+                self.popup.present()
+            except Exception as e:
+                print(f"  [ERR] toggle_popup: {e}", file=sys.stderr)
 
     def _position_popup(self):
-        """Position the popup near the top-right corner (tray area)."""
+        """Position the popup anchored to the taskbar at the mouse pointer.
+
+        The popup opens directly BELOW or ABOVE the tray icon with its
+        top-center or bottom-center aligned with the click point:
+
+          • Top taskbar (GNOME default, mouse Y near 0): popup appears
+            BELOW the tray, popup.top_center = click_point
+          • Bottom taskbar (Windows/KDE style, mouse Y near screen height):
+            popup appears ABOVE the tray, popup.bottom_center = click_point
+
+        Falls back to anchored center-bottom of the primary monitor if
+        pointer coordinates are unavailable (Wayland sandbox).
+        """
         display = Gdk.Display.get_default()
         if not display:
             return
 
-        monitor = display.get_primary_monitor()
+        # Get popup's required size (use allocation if already realized, else fallback)
+        alloc = self.popup.get_allocation()
+        popup_w = alloc.width if alloc.width > 1 else 330
+        popup_h = alloc.height if alloc.height > 1 else 580
+
+        mouse_x = mouse_y = None
+
+        # Try getting the pointer location
+        try:
+            seat = display.get_default_seat()
+            if seat:
+                pointer = seat.get_pointer()
+                if pointer:
+                    _, mouse_x, mouse_y = pointer.get_position()
+        except Exception:
+            pass
+
+        # Fallback: primary monitor bottom-center
+        monitor = None
+        if mouse_x is not None and mouse_y is not None:
+            monitor = display.get_monitor_at_point(int(mouse_x), int(mouse_y))
         if not monitor:
-            monitor = display.get_monitor(0)
+            monitor = display.get_primary_monitor() or display.get_monitor(0)
+
+        if not monitor:
+            return
 
         geom = monitor.get_geometry()
-        scale = monitor.get_scale_factor()
+        scale = max(monitor.get_scale_factor(), 1)
+        mon_x = geom.x // scale
+        mon_y = geom.y // scale
+        mon_w = geom.width // scale
+        mon_h = geom.height // scale
 
-        popup_w = 330
-        popup_h = 560
+        if mouse_x is not None and mouse_y is not None:
+            px, py = int(mouse_x), int(mouse_y)
+            # Decide whether the taskbar is at TOP or BOTTOM based on mouse Y
+            # Use a 25% threshold of the monitor height to decide "edge"
+            if py < mon_y + mon_h // 4:
+                # TOP taskbar: popup BELOW the tray icon (popup-top = click-point)
+                anchor = "top"
+                y = py + 4
+                x = px - popup_w // 2
+            else:
+                # BOTTOM taskbar: popup ABOVE the tray icon (popup-bottom = click-point)
+                anchor = "bottom"
+                y = py - popup_h - 4
+                x = px - popup_w // 2
+        else:
+            # No pointer info (Wayland): center-bottom of monitor
+            anchor = "bottom"
+            x = mon_x + (mon_w - popup_w) // 2
+            y = mon_y + mon_h - popup_h - 52  # above bottom panel
 
-        x = geom.width // scale - popup_w - 10
-        y = 28  # below the top bar
+        # Clamp to monitor bounds — never let the popup go off-screen
+        x = max(mon_x + 4, min(x, mon_x + mon_w - popup_w - 4))
+        y = max(mon_y + 28, min(y, mon_y + mon_h - popup_h - 4))
 
         self.popup.move(x, y)
 
     def _on_scroll(self, indicator, steps, direction):
         self._toggle_popup()
 
-    def set_profile(self, name):
-        can_write = self.monitor.can_write
-        data = self.monitor.get_cached()
-        if data:
-            can_write = data.get("can_write", False)
+    def _open_web_from_menu(self, widget):
+        """Menu-item handler: start web server if needed, then open browser."""
+        self._do_open_web_ui()
 
-        if not can_write:
-            print(f"  [WARN] Cannot set profile '{name}' — not running as root")
-            return
+    def _do_open_web_ui(self):
+        """Start the web server (if not already running) and open the browser."""
+        try:
+            # Check if server is already listening on port 8080
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(0.3)
+            server_running = sock.connect_ex(("127.0.0.1", 8080)) == 0
+            sock.close()
 
-        # Write platform profile
-        if os.path.exists(PLATFORM_PROFILE):
-            write_sysfs(PLATFORM_PROFILE, name)
-            print(f"  Profile set to: {name}")
+            if not server_running:
+                # Launch the server detached so it survives if we close the tray
+                server_script = Path(__file__).parent / "rogpower-server.py"
+                if not server_script.exists():
+                    # Also try installed location
+                    server_script = Path("/usr/bin/rogpower-server")
+                if server_script.exists():
+                    env = os.environ.copy()
+                    # Ensure X/Wayland env is inherited for any browser launch
+                    subprocess.Popen(
+                        [sys.executable, str(server_script), "--port", "8080"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                        env=env,
+                    )
+                    # Poll port instead of a fixed sleep — faster when ready,
+                    # bounded when something goes wrong.
+                    for _ in range(15):
+                        time.sleep(0.2)
+                        try:
+                            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                            s.settimeout(0.2)
+                            if s.connect_ex(("127.0.0.1", 8080)) == 0:
+                                s.close()
+                                server_running = True
+                                break
+                            s.close()
+                        except Exception:
+                            pass
+                    if not server_running:
+                        print("  [WARN] web server didn't respond on :8080; opening browser anyway", file=sys.stderr)
+                else:
+                    print(f"  [ERR] Server script not found at {server_script}", file=sys.stderr)
+                    return
 
-        # Also try the rogpower binary for comprehensive profile apply
-        if BIN_PATH.exists():
-            r = subprocess.run(
-                [str(BIN_PATH), "profile", "apply", name],
-                capture_output=True, text=True, timeout=10
+            # Open the browser
+            subprocess.Popen(
+                ["xdg-open", "http://localhost:8080"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
             )
-            if r.returncode == 0:
-                print(f"  Profile '{name}' applied via rogpower")
-            else:
-                print(f"  rogpower error: {r.stderr.strip()}")
+        except Exception as e:
+            print(f"  [ERR] open web UI: {e}", file=sys.stderr)
+
+    def set_profile(self, name):
+        try:
+            can_write = self.monitor.can_write
+            data = self.monitor.get_cached()
+            if data:
+                can_write = data.get("can_write", False)
+
+            if not can_write:
+                print(f"  [WARN] Cannot set profile '{name}' — not running as root")
+                return
+
+            # Write platform profile
+            if os.path.exists(PLATFORM_PROFILE):
+                write_sysfs(PLATFORM_PROFILE, name)
+                print(f"  Profile set to: {name}")
+
+            # Also try the rogpower binary for comprehensive profile apply
+            if BIN_PATH.exists():
+                r = subprocess.run(
+                    [str(BIN_PATH), "profile", "apply", name],
+                    capture_output=True, text=True, timeout=10
+                )
+                if r.returncode == 0:
+                    print(f"  Profile '{name}' applied via rogpower")
+                else:
+                    print(f"  rogpower error: {r.stderr.strip()}")
+        except subprocess.TimeoutExpired:
+            print(f"  [ERR] profile '{name}' timed out", file=sys.stderr)
+        except Exception as e:
+            print(f"  [ERR] profile '{name}': {e}", file=sys.stderr)
 
     def set_fan_mode(self, target, mode):
         if not self.monitor.can_write:
@@ -1102,14 +1300,81 @@ class RogTrayApp:
             print(f"  Fan {target}: set to {mode}")
 
     def set_fan_pwm(self, target, pwm):
+        """Set fan to a fixed PWM by writing a flat curve and enabling custom mode.
+
+        The ROG Flow X does NOT expose a direct pwm{N} file for manual control.
+        The correct path is the asus_custom_fan_curve hwmon: write all 8 curve
+        points to the same PWM (flat curve) and then enable custom mode (pwm_enable=1).
+        Reference: ghelper / asusctl approach for ASUS ROG laptops.
+        """
         if not self.monitor.can_write:
             print(f"  [WARN] Cannot set fan PWM — not running as root")
             return
 
+        pwm = max(0, min(255, int(pwm)))
         fan_id = 1 if target == "cpu" else 2
-        ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
-        if ok:
-            print(f"  Fan {target}: PWM set to {pwm}")
+        curve_path = self.monitor.hwmon['asus_fan_curve']
+        if not curve_path:
+            msg = "asus_custom_fan_curve hwmon not found"
+            print(f"  [ERR] {msg}")
+            self._show_status(msg, error=True)
+            return
+
+        # Write temperatures first (strictly increasing), then the fixed PWM for each
+        temps = [30, 40, 50, 60, 70, 80, 90, 100]
+        temp_ok = 0
+        pwm_ok = 0
+        for i, temp in enumerate(temps):
+            idx = i + 1
+            if write_sysfs(f"{curve_path}/pwm{fan_id}_auto_point{idx}_temp", temp):
+                temp_ok += 1
+            if write_sysfs(f"{curve_path}/pwm{fan_id}_auto_point{idx}_pwm", pwm):
+                pwm_ok += 1
+
+        if temp_ok != 8 or pwm_ok != 8:
+            msg = f"Fan write failed: temp {temp_ok}/8, pwm {pwm_ok}/8"
+            print(f"  [ERR] {msg}")
+            self._show_status(msg, error=True)
+            return
+
+        # Enable custom mode LAST (kernel quirk: curve must be written first)
+        if not write_sysfs(f"{curve_path}/pwm{fan_id}_enable", 1):
+            msg = f"Fan {target}: curve written but enable=1 failed"
+            print(f"  [ERR] {msg}")
+            self._show_status(msg, error=True)
+            return
+
+        # Read back to verify
+        rb = read_sysfs_int(f"{curve_path}/pwm{fan_id}_auto_point4_pwm", -1)
+        msg = f"Fan {target}: PWM {pwm} ({pwm * 100 // 255}%) applied ✓"
+        if rb != pwm:
+            msg += f" (readback={rb})"
+        print(f"  {msg}")
+        self._show_status(msg, error=False)
+        self._status_clear_later()
+
+    def _show_status(self, text, error=False):
+        """Show a one-line status message in the popup (used by fan controls)."""
+        try:
+            if self.popup and hasattr(self.popup, "fan_info_label"):
+                color = "#ff4757" if error else "#2ed573"
+                self.popup.fan_info_label.set_markup(
+                    f'<span foreground="{color}">{text}</span>'
+                )
+        except Exception:
+            pass
+
+    def _status_clear_later(self, _delay=3.0):
+        """Revert the status label to live fan info after _delay seconds."""
+        def _clear():
+            try:
+                d = self.monitor.get_cached()
+                if d and self.popup and self.popup.get_visible():
+                    self.popup._update_fan_ui(d)
+            except Exception:
+                pass
+            return False  # do not repeat
+        GLib.timeout_add(int(_delay * 1000), _clear)
 
     # ── Sensor Thread ──
     def _sensor_loop(self):
@@ -1127,7 +1392,60 @@ class RogTrayApp:
 
 # ─── Main ────────────────────────────────────────────────────────────────────────
 
+def _glib_log_filter(*args):
+    """Suppress harmless, noisy GLib/Gdk warnings that pollute startup output.
+
+    These warnings are emitted by Gtk 3 under certain sudo / Wayland / Mutter
+    combinations but do NOT indicate a real bug or crash. They are triggered by
+    AyatanaAppIndicator and popup-window freeze-thaw bookkeeping — both are
+    upstream GTK issues, not something we can fix here.
+
+    PyGObject log-handler signature varies by version:
+      (domain, level, message, user_data) or even fewer args.
+    We accept *args for robustness.
+    """
+    # The message is always the longest/most-descriptive argument.
+    # Filter it against a known-suppress list.
+    SUPPRESS = (
+        "gdk_window_thaw_toplevel_updates",   # freeze/thaw mismatch
+        "libayatana-appindicator is deprecated",  # upstream lib warning
+        "Unable to get session bus",          # sudo without DBUS
+        "LIBDBUSMENU-GLIB-WARNING",           # menu bus under sudo
+    )
+    for a in args:
+        if isinstance(a, str):
+            for s in SUPPRESS:
+                if s in a:
+                    return  # drop this log entry
+    # Let other messages through (best-effort re-emit)
+    msg = next((a for a in args if isinstance(a, str) and len(a) > 3), "")
+    if msg:
+        print(f"  [GLib] {msg}", file=sys.stderr)
+
+
 def main():
+    # Install log handler BEFORE any Gtk objects are created, so we can
+    # filter out known-harmless startup noise. This was the source of
+    # the "大量报错" complaint even when the app was actually running fine.
+    try:
+        GLib.log_set_handler(
+            "Gdk",
+            GLib.LogLevelFlags.LEVEL_CRITICAL | GLib.LogLevelFlags.LEVEL_WARNING,
+            _glib_log_filter,
+        )
+        GLib.log_set_handler(
+            "libayatana-appindicator",
+            GLib.LogLevelFlags.LEVEL_WARNING,
+            _glib_log_filter,
+        )
+        GLib.log_set_handler(
+            "LIBDBUSMENU-GLIB",
+            GLib.LogLevelFlags.LEVEL_WARNING,
+            _glib_log_filter,
+        )
+    except Exception:
+        pass  # Non-fatal if log_setup fails
+
     # Handle SIGINT/SIGTERM gracefully
     signal.signal(signal.SIGINT, lambda s, f: Gtk.main_quit())
     signal.signal(signal.SIGTERM, lambda s, f: Gtk.main_quit())

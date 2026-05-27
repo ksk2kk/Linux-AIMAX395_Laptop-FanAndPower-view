@@ -38,7 +38,26 @@ BAT_VOLTAGE_NOW  = "/sys/class/power_supply/BAT0/voltage_now"
 PPT_PL1 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value"
 PPT_PL2 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl2_sppt/current_value"
 PPT_PL3 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value"
+# asus-nb-wmi (legacy WMI) — write here as well because which backend actually
+# reaches the EC varies between ASUS models (ref: ghelper approach)
+PPT_PL1_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_pl1_spl"
+PPT_PL2_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_pl2_sppt"
+PPT_PL3_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_fppt"
+PPT_APU_SPPT_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_apu_sppt"
+PPT_PLATFORM_SPPT_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_platform_sppt"
 CHARGE_MODE = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/charge_mode/current_value"
+
+
+def write_ppt(path_armoury, path_wmi, path_wmi_alt, value):
+    """Write a PPT value to all available backend paths. Returns True if any write succeeded."""
+    ok = False
+    if os.path.exists(path_armoury):
+        ok |= write_sysfs(path_armoury, value)
+    if os.path.exists(path_wmi):
+        ok |= write_sysfs(path_wmi, value)
+    if path_wmi_alt and os.path.exists(path_wmi_alt):
+        write_sysfs(path_wmi_alt, value)
+    return ok
 
 PPT_RANGES = {
     "pl1": {"min": 28, "max": 80, "def": 60},
@@ -551,19 +570,19 @@ class RequestHandler(BaseHTTPRequestHandler):
 
             if pl1 is not None:
                 if PPT_RANGES["pl1"]["min"] <= pl1 <= PPT_RANGES["pl1"]["max"]:
-                    ok &= write_sysfs(PPT_PL1, pl1)
+                    ok &= write_ppt(PPT_PL1, PPT_PL1_WMI, None, pl1)
                 else:
                     errors.append(f"PL1 {pl1} out of range")
                     ok = False
             if pl2 is not None:
                 if PPT_RANGES["pl2"]["min"] <= pl2 <= PPT_RANGES["pl2"]["max"]:
-                    ok &= write_sysfs(PPT_PL2, pl2)
+                    ok &= write_ppt(PPT_PL2, PPT_PL2_WMI, PPT_PLATFORM_SPPT_WMI, pl2)
                 else:
                     errors.append(f"PL2 {pl2} out of range")
                     ok = False
             if pl3 is not None:
                 if PPT_RANGES["pl3"]["min"] <= pl3 <= PPT_RANGES["pl3"]["max"]:
-                    ok &= write_sysfs(PPT_PL3, pl3)
+                    ok &= write_ppt(PPT_PL3, PPT_PL3_WMI, PPT_APU_SPPT_WMI, pl3)
                 else:
                     errors.append(f"PL3 {pl3} out of range")
                     ok = False
@@ -580,16 +599,16 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/ppt/reset":
-            write_sysfs(PPT_PL1, PPT_RANGES["pl1"]["def"])
-            write_sysfs(PPT_PL2, PPT_RANGES["pl2"]["def"])
-            write_sysfs(PPT_PL3, PPT_RANGES["pl3"]["def"])
+            write_ppt(PPT_PL1, PPT_PL1_WMI, None, PPT_RANGES["pl1"]["def"])
+            write_ppt(PPT_PL2, PPT_PL2_WMI, PPT_PLATFORM_SPPT_WMI, PPT_RANGES["pl2"]["def"])
+            write_ppt(PPT_PL3, PPT_PL3_WMI, PPT_APU_SPPT_WMI, PPT_RANGES["pl3"]["def"])
+            # Readback for response
+            r_pl1 = read_sysfs_int(PPT_PL1)
+            r_pl2 = read_sysfs_int(PPT_PL2)
+            r_pl3 = read_sysfs_int(PPT_PL3)
             self._send_json({
                 "ok": True,
-                "current": {
-                    "pl1": PPT_RANGES["pl1"]["def"],
-                    "pl2": PPT_RANGES["pl2"]["def"],
-                    "pl3": PPT_RANGES["pl3"]["def"],
-                }
+                "current": {"pl1": r_pl1, "pl2": r_pl2, "pl3": r_pl3},
             })
             return
 
@@ -634,11 +653,24 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/fan/pwm":
-            # Direct PWM control (manual mode)
+            # Fixed-PWM control: write a flat 8-point curve and enable custom mode.
+            # The ROG Flow X does NOT have a direct pwm{N} file on the asus hwmon —
+            # fixed speed must go through asus_custom_fan_curve (ref: ghelper).
             target = body.get("target", "cpu")
             pwm = int(body.get("pwm", 0))
             fan_id = 1 if target == "cpu" else 2
-            ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
+            curve_path = self.monitor.hwmon['asus_fan_curve']
+            if not curve_path:
+                self._send_json({"ok": False, "error": "asus_custom_fan_curve hwmon not found"})
+                return
+            temps = [30, 40, 50, 60, 70, 80, 90, 100]
+            ok = True
+            for i, temp in enumerate(temps):
+                idx = i + 1
+                ok &= write_sysfs(f"{curve_path}/pwm{fan_id}_auto_point{idx}_temp", temp)
+                ok &= write_sysfs(f"{curve_path}/pwm{fan_id}_auto_point{idx}_pwm", pwm)
+            if ok:
+                ok &= write_sysfs(f"{curve_path}/pwm{fan_id}_enable", 1)
             self._send_json({"ok": ok})
             return
 

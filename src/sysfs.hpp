@@ -37,9 +37,20 @@ inline const std::string BAT_CAPACITY = "/sys/class/power_supply/BAT0/capacity";
 inline const std::string BAT_ENERGY_NOW = "/sys/class/power_supply/BAT0/energy_now";
 inline const std::string BAT_ENERGY_FULL = "/sys/class/power_supply/BAT0/energy_full";
 inline const std::string BAT_CHARGE_LIMIT = "/sys/class/power_supply/BAT0/charge_control_end_threshold";
+// PPT paths via asus-armoury firmware-attributes (newer kernel interface)
 inline const std::string PPT_PL1 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl1_spl/current_value";
 inline const std::string PPT_PL2 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl2_sppt/current_value";
 inline const std::string PPT_PL3 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value";
+
+// PPT paths via asus-nb-wmi (legacy WMI interface, more reliable on some hardware)
+// Reference: ghelper writes to both backends because it's unpredictable which one
+// actually propagates to the EC on any given ASUS model (Strix Halo / Flow X).
+inline const std::string PPT_PL1_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_pl1_spl";
+inline const std::string PPT_PL2_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_pl2_sppt";
+inline const std::string PPT_PL3_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_fppt";
+inline const std::string PPT_APU_SPPT_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_apu_sppt";
+inline const std::string PPT_PLATFORM_SPPT_WMI = "/sys/devices/platform/asus-nb-wmi/ppt_platform_sppt";
+
 inline const std::string CHARGE_MODE = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/charge_mode/current_value";
 
 std::string cpu_path(int cpu_id, const std::string& attr);
