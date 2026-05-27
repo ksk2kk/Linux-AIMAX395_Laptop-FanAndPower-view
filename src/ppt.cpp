@@ -30,9 +30,47 @@ std::vector<std::string> validate(int pl1, int pl2, int pl3) {
     return errors;
 }
 
-bool set_pl1(int value) { return sysfs::write_int(sysfs::PPT_PL1, value); }
-bool set_pl2(int value) { return sysfs::write_int(sysfs::PPT_PL2, value); }
-bool set_pl3(int value) { return sysfs::write_int(sysfs::PPT_PL3, value); }
+bool set_pl1(int value) {
+    // Write to both armoury firmware-attributes and asus-nb-wmi paths.
+    // On different ASUS models, one backend or the other may be the one that
+    // actually reaches the EC. At least one must succeed.
+    bool ok = false;
+    if (sysfs::path_exists(sysfs::PPT_PL1) && sysfs::write_int(sysfs::PPT_PL1, value))
+        ok = true;
+    if (sysfs::path_exists(sysfs::PPT_PL1_WMI)) {
+        if (sysfs::write_int(sysfs::PPT_PL1_WMI, value))
+            ok = true;
+    }
+    return ok;
+}
+
+bool set_pl2(int value) {
+    bool ok = false;
+    if (sysfs::path_exists(sysfs::PPT_PL2) && sysfs::write_int(sysfs::PPT_PL2, value))
+        ok = true;
+    if (sysfs::path_exists(sysfs::PPT_PL2_WMI)) {
+        if (sysfs::write_int(sysfs::PPT_PL2_WMI, value))
+            ok = true;
+        // Also write to platform_sppt (some BIOSes use this for SPPT)
+        if (sysfs::path_exists(sysfs::PPT_PLATFORM_SPPT_WMI))
+            sysfs::write_int(sysfs::PPT_PLATFORM_SPPT_WMI, value);
+    }
+    return ok;
+}
+
+bool set_pl3(int value) {
+    bool ok = false;
+    if (sysfs::path_exists(sysfs::PPT_PL3) && sysfs::write_int(sysfs::PPT_PL3, value))
+        ok = true;
+    if (sysfs::path_exists(sysfs::PPT_PL3_WMI)) {
+        if (sysfs::write_int(sysfs::PPT_PL3_WMI, value))
+            ok = true;
+        // Also write to apu_sppt (some BIOSes use this for fPPT)
+        if (sysfs::path_exists(sysfs::PPT_APU_SPPT_WMI))
+            sysfs::write_int(sysfs::PPT_APU_SPPT_WMI, value);
+    }
+    return ok;
+}
 
 bool set_all(int pl1, int pl2, int pl3) {
     bool ok = true;
