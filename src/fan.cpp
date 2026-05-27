@@ -38,11 +38,19 @@ FanCurve get_curve(int fan_id) {
 
 bool set_curve(int fan_id, const FanCurve& curve) {
     std::string prefix = s_hwmon_curve + "/pwm" + std::to_string(fan_id) + "_auto_point";
+    // Write all PWM points first, then all temp points, then enable.
+    // This ordering matches asusctl and prevents the EC from seeing
+    // an inconsistent intermediate state (partial temp + old PWM).
+    for (int i = 0; i < 8; i++) {
+        std::string idx = std::to_string(i + 1);
+        if (!sysfs::write_int(prefix + idx + "_pwm", curve[i].pwm)) return false;
+    }
     for (int i = 0; i < 8; i++) {
         std::string idx = std::to_string(i + 1);
         if (!sysfs::write_int(prefix + idx + "_temp", curve[i].temp)) return false;
-        if (!sysfs::write_int(prefix + idx + "_pwm", curve[i].pwm)) return false;
     }
+    // Enable custom mode MUST be last — it tells the EC to apply the curve.
+    if (!set_mode(fan_id, "custom")) return false;
     return true;
 }
 
@@ -129,10 +137,6 @@ void cmd_curve(const std::string& target, const std::string& curve_str) {
     }
     if (!set_curve(fan_id, curve)) {
         std::cerr << "Failed to write fan curve (permission denied?)" << std::endl;
-        return;
-    }
-    if (!set_mode(fan_id, "custom")) {
-        std::cerr << "Warning: curve written but failed to enable custom mode" << std::endl;
         return;
     }
     std::cout << "Fan curve set for " << target << " fan (custom mode enabled):" << std::endl;

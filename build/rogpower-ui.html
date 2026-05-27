@@ -906,8 +906,8 @@ function updateFanDisplay(d) {
   document.getElementById('fan-curve-info').textContent =
     `${isCpu ? 'CPU' : 'GPU'} Fan: ${rpm} RPM | Mode: ${mode} | Temp: ${temp}°C`;
 
-  // Default PWM slider
-  if (curve && curve.length > 0) {
+  // Default PWM slider — only update from backend when user is not dragging
+  if (!_fanPwmDragging && curve && curve.length > 0) {
     document.getElementById('s-fan-pwm').value = curve[3]?.pwm || 128;
     document.getElementById('v-fan-pwm').textContent = curve[3]?.pwm || 128;
   }
@@ -1349,8 +1349,24 @@ async function applyFanPwm() {
     document.getElementById('fan-curve-info').textContent = `PWM ${pwm} applied`;
   }
 }
-document.getElementById('s-fan-pwm').addEventListener('input', function() {
+
+// Track when user is dragging the PWM slider so backend data doesn't
+// fight the user's input (causing the slider to "bounce back").
+let _fanPwmDragging = false;
+let _fanPwmDragTimer = null;
+const _fanPwmSlider = document.getElementById('s-fan-pwm');
+_fanPwmSlider.addEventListener('input', function() {
   document.getElementById('v-fan-pwm').textContent = this.value;
+});
+_fanPwmSlider.addEventListener('mousedown', function() { _fanPwmDragging = true; });
+_fanPwmSlider.addEventListener('touchstart', function() { _fanPwmDragging = true; });
+_fanPwmSlider.addEventListener('mouseup', function() {
+  clearTimeout(_fanPwmDragTimer);
+  _fanPwmDragTimer = setTimeout(() => { _fanPwmDragging = false; }, 300);
+});
+_fanPwmSlider.addEventListener('touchend', function() {
+  clearTimeout(_fanPwmDragTimer);
+  _fanPwmDragTimer = setTimeout(() => { _fanPwmDragging = false; }, 300);
 });
 
 document.getElementById('btn-fan-cpu').addEventListener('click', () => {

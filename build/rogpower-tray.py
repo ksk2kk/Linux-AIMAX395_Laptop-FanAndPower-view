@@ -14,6 +14,12 @@ Usage:
 
 import os
 import sys
+
+# Force X11 backend — AppIndicator uses XWayland anyway, and on Wayland
+# Gtk.Window.move() is a no-op, causing the popup to appear at the
+# top-left corner instead of near the tray icon.
+os.environ['GDK_BACKEND'] = 'x11'
+
 import time
 import json
 import struct
@@ -25,8 +31,18 @@ from pathlib import Path
 
 import gi
 gi.require_version("Gtk", "3.0")
-gi.require_version("AyatanaAppIndicator3", "0.1")
-from gi.repository import Gtk, Gdk, GLib, AyatanaAppIndicator3, Pango
+try:
+    gi.require_version("AyatanaAppIndicator3", "0.1")
+    from gi.repository import AyatanaAppIndicator3
+except (ValueError, ImportError):
+    try:
+        gi.require_version("AppIndicator3", "0.1")
+        from gi.repository import AppIndicator3 as AyatanaAppIndicator3
+    except (ValueError, ImportError):
+        print("ERROR: No appindicator library found. Install:", file=sys.stderr)
+        print("  sudo apt install gir1.2-ayatanaappindicator3-0.1", file=sys.stderr)
+        sys.exit(1)
+from gi.repository import Gtk, Gdk, GLib, Pango
 
 # ─── Sysfs Paths ────────────────────────────────────────────────────────────────
 
@@ -518,6 +534,15 @@ class RogPopup(Gtk.Window):
 
         self.connect("focus-out-event", self._on_focus_out)
 
+        # Slider hold-off: prevent backend data from overwriting the slider
+        # while the user is interacting with it. We set this flag on ANY
+        # interaction start (button-press, scroll, key press on slider) and
+        # clear it after a short idle period with no interaction.
+        self._slider_holdoff = False
+        self._slider_holdoff_timer = 0
+        # When True, value-changed is from programmatic set_value(), not user.
+        self._slider_programmatic = False
+
         # ── Build UI ──
         self.main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self.add(self.main_box)
@@ -533,7 +558,8 @@ class RogPopup(Gtk.Window):
         self._build_separator()
         self._build_bottom()
 
-        self.show_all()
+        # Do NOT call show_all() here — the popup starts hidden.
+        # It is shown only when the user clicks the tray icon.
 
     # ── Header ──
     def _build_header(self):
@@ -543,7 +569,7 @@ class RogPopup(Gtk.Window):
 
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title = Gtk.Label()
-        title.set_markup('<span class="header-title">ROG<span foreground="#ff4757">FLOW</span>X</span>')
+        title.set_markup('<span font_weight="900" letter_spacing="1024" foreground="#ffffff">ROG<span foreground="#ff4757">FLOW</span>X</span>')
         title.set_halign(Gtk.Align.START)
         left.pack_start(title, False, False, 0)
 
@@ -687,6 +713,18 @@ class RogPopup(Gtk.Window):
         self.fan_pwm_slider.set_draw_value(False)
         self.fan_pwm_slider.set_size_request(160, -1)
         self.fan_pwm_slider.connect("value-changed", self._on_pwm_slider)
+        # Intercept ALL interactions to set holdoff, preventing backend
+        # data from fighting the user's slider position.
+        self.fan_pwm_slider.add_events(
+            Gdk.EventMask.BUTTON_PRESS_MASK |
+            Gdk.EventMask.BUTTON_RELEASE_MASK |
+            Gdk.EventMask.SCROLL_MASK |
+            Gdk.EventMask.KEY_PRESS_MASK
+        )
+        self.fan_pwm_slider.connect("button-press-event", self._on_slider_interact)
+        self.fan_pwm_slider.connect("button-release-event", self._on_slider_interact_end)
+        self.fan_pwm_slider.connect("scroll-event", self._on_slider_interact)
+        self.fan_pwm_slider.connect("key-press-event", self._on_slider_interact)
         slider_row.pack_start(self.fan_pwm_slider, True, True, 0)
 
         self.fan_pwm_value = Gtk.Label(label="128")
@@ -809,13 +847,87 @@ class RogPopup(Gtk.Window):
 
     def _on_pwm_slider(self, scale):
         self.fan_pwm_value.set_text(str(int(scale.get_value())))
+        # Only start holdoff for user-initiated changes (not programmatic)
+        if not self._slider_programmatic:
+            self._begin_slider_holdoff()
+
+    def _on_slider_interact(self, widget, event):
+        self._begin_slider_holdoff()
+        return False  # propagate
+
+    def _on_slider_interact_end(self, widget, event):
+        # Extend holdoff briefly after release so final value settles
+        self._begin_slider_holdoff(800)
+        return False
+
+    def _begin_slider_holdoff(self, extra_ms=500):
+        self._slider_holdoff = True
+        # Cancel any pending reset and schedule a new one
+        if self._slider_holdoff_timer:
+            GLib.source_remove(self._slider_holdoff_timer)
+        self._slider_holdoff_timer = GLib.timeout_add(extra_ms, self._reset_slider_holdoff)
+
+    def _reset_slider_holdoff(self):
+        self._slider_holdoff = False
+        self._slider_holdoff_timer = 0
+        return GLib.SOURCE_REMOVE
 
     def _apply_fan_pwm(self, btn):
         pwm = int(self.fan_pwm_slider.get_value())
         self.app.set_fan_pwm(self.app.fan_target, pwm)
 
     def _open_web_ui(self, btn):
-        subprocess.Popen(["xdg-open", "http://localhost:8080"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        url = "http://localhost:8080"
+        # Start the web server if not already running
+        try:
+            import urllib.request
+            urllib.request.urlopen("http://localhost:8080/api/status", timeout=1)
+        except Exception:
+            # Server not running — start it
+            server_script = Path(__file__).parent / "rogpower-server.py"
+            if server_script.exists():
+                subprocess.Popen(
+                    [sys.executable, str(server_script), "--port", "8080"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+                # Wait for server to come up
+                import urllib.request
+                for _ in range(10):
+                    time.sleep(0.5)
+                    try:
+                        urllib.request.urlopen("http://localhost:8080/api/status", timeout=1)
+                        break
+                    except Exception:
+                        continue
+
+        # When running as root (sudo), we need to open the browser as the
+        # original user so it connects to the user's desktop session.
+        sudo_user = os.environ.get("SUDO_USER", "")
+        display = os.environ.get("DISPLAY", ":0")
+        if sudo_user:
+            try:
+                subprocess.Popen(
+                    ["sudo", "-u", sudo_user, "xdg-open", url],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    env={**os.environ, "DISPLAY": display}
+                )
+                return
+            except Exception:
+                pass
+        # Fallback: try as current user
+        try:
+            subprocess.Popen(
+                ["xdg-open", url],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env={**os.environ, "DISPLAY": display}
+            )
+        except Exception:
+            for browser in ["firefox", "google-chrome", "chromium-browser", "chromium"]:
+                try:
+                    subprocess.Popen([browser, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    break
+                except FileNotFoundError:
+                    continue
 
     def _on_focus_out(self, widget, event):
         self.hide()
@@ -853,10 +965,19 @@ class RogPopup(Gtk.Window):
             w["value"].set_text(text)
             w["sub"].set_text(w["unit"] if w["unit"] else "")
 
-            # Color
+            # Color — Pango doesn't support CSS class=, map to foreground color
             color_class = w["color_fn"](d) if callable(w["color_fn"]) else ""
-            if color_class:
-                w["value"].set_markup(f'<span class="{color_class}">{text}</span>')
+            color_map = {
+                "color-green": "#2ed573",
+                "color-yellow": "#ffa502",
+                "color-orange": "#ff6348",
+                "color-red": "#ff4757",
+                "color-accent": "#e63946",
+                "color-cyan": "#1e90ff",
+            }
+            fg = color_map.get(color_class, "")
+            if fg:
+                w["value"].set_markup(f'<span foreground="{fg}">{text}</span>')
             else:
                 w["value"].set_text(text)
 
@@ -893,12 +1014,18 @@ class RogPopup(Gtk.Window):
 
         self.btn_fan_mode.set_label(mode.title())
 
-        # Set slider from current curve mid-point
-        curve = d["cpu_fan_curve"] if is_cpu else d["gpu_fan_curve"]
-        if curve and len(curve) > 3:
-            mid_pwm = curve[3].get("pwm", 128)
-            self.fan_pwm_slider.set_value(mid_pwm)
-            self.fan_pwm_value.set_text(str(mid_pwm))
+        # Only update slider from backend data when the user is NOT interacting.
+        # During any interaction (drag, scroll, click), the slider must reflect
+        # the user's intent, not the hardware's current state.
+        if not self._slider_holdoff:
+            curve = d["cpu_fan_curve"] if is_cpu else d["gpu_fan_curve"]
+            if curve and len(curve) > 3:
+                mid_pwm = curve[3].get("pwm", 128)
+                # Mark set_value as programmatic so it doesn't trigger holdoff
+                self._slider_programmatic = True
+                self.fan_pwm_slider.set_value(mid_pwm)
+                self._slider_programmatic = False
+                self.fan_pwm_value.set_text(str(mid_pwm))
 
 
 # ─── Tray Application ────────────────────────────────────────────────────────────
@@ -956,9 +1083,12 @@ class RogTrayApp:
         print(f"  Hardware:    {'All OK' if all(self.monitor.hwmon.values()) else 'Partial'}")
         print("═" * 52)
         print()
-        print("GNOME users: If the icon doesn't appear, install the extension:")
+        print("Dependencies: python3-gi gir1.2-gtk-3.0")
+        print("  gir1.2-ayatanaappindicator3-0.1  dbus-x11")
+        print()
+        print("GNOME users: If the icon doesn't appear, install:")
         print("  sudo apt install gnome-shell-extension-appindicator")
-        print("  Then restart GNOME Shell (Alt+F2, type 'r', Enter)")
+        print("  Then log out and back in (or Alt+F2 → r)")
         print()
 
     def _find_icon(self):
@@ -1013,10 +1143,7 @@ class RogTrayApp:
 
         # Open Web UI
         item_web = Gtk.MenuItem(label="Open Web UI")
-        item_web.connect("activate", lambda w: subprocess.Popen(
-            ["xdg-open", "http://localhost:8080"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        ))
+        item_web.connect("activate", lambda w: self._open_web_ui(None))
         menu.append(item_web)
 
         menu.append(Gtk.SeparatorMenuItem())
@@ -1041,23 +1168,40 @@ class RogTrayApp:
             self.popup.present()
 
     def _position_popup(self):
-        """Position the popup near the top-right corner (tray area)."""
+        """Position the popup near the top-right corner (tray area).
+
+        Gdk.Monitor.get_geometry() returns logical pixels that already
+        account for the scale factor, so we must NOT divide by scale.
+        We also add the monitor's origin (geom.x, geom.y) for
+        multi-monitor setups.
+        """
         display = Gdk.Display.get_default()
         if not display:
             return
 
-        monitor = display.get_primary_monitor()
+        # Use the pointer's monitor to find where the tray icon likely is
+        seat = display.get_default_seat()
+        pointer = seat.get_pointer() if seat else None
+        monitor = None
+        if pointer:
+            pointer_surface = pointer.get_position()[0] if hasattr(pointer, 'get_position') else None
+            # Fallback: just use primary monitor
+        if not monitor:
+            monitor = display.get_primary_monitor()
         if not monitor:
             monitor = display.get_monitor(0)
+        if not monitor:
+            return
 
         geom = monitor.get_geometry()
-        scale = monitor.get_scale_factor()
 
         popup_w = 330
         popup_h = 560
 
-        x = geom.width // scale - popup_w - 10
-        y = 28  # below the top bar
+        # Position at top-right of the monitor, just below any top panel.
+        # geom.x/y is the monitor's origin in the global coordinate space.
+        x = geom.x + geom.width - popup_w - 10
+        y = geom.y + 28  # below the top bar / panel
 
         self.popup.move(x, y)
 
@@ -1074,12 +1218,9 @@ class RogTrayApp:
             print(f"  [WARN] Cannot set profile '{name}' — not running as root")
             return
 
-        # Write platform profile
-        if os.path.exists(PLATFORM_PROFILE):
-            write_sysfs(PLATFORM_PROFILE, name)
-            print(f"  Profile set to: {name}")
-
-        # Also try the rogpower binary for comprehensive profile apply
+        # Use the rogpower binary for comprehensive profile application.
+        # It handles the correct ordering: platform profile → thermal policy →
+        # fan curves (sets FANM=4) → PPT limits (requires FANM=4).
         if BIN_PATH.exists():
             r = subprocess.run(
                 [str(BIN_PATH), "profile", "apply", name],
@@ -1089,6 +1230,11 @@ class RogTrayApp:
                 print(f"  Profile '{name}' applied via rogpower")
             else:
                 print(f"  rogpower error: {r.stderr.strip()}")
+        else:
+            # Fallback: write platform profile directly
+            if os.path.exists(PLATFORM_PROFILE):
+                write_sysfs(PLATFORM_PROFILE, name)
+                print(f"  Profile set to: {name} (limited — rogpower binary not found)")
 
     def set_fan_mode(self, target, mode):
         if not self.monitor.can_write:
@@ -1107,9 +1253,22 @@ class RogTrayApp:
             return
 
         fan_id = 1 if target == "cpu" else 2
-        ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
+        # Direct pwm{fan_id} writes are ignored by the EC when the fan is in
+        # custom-curve or auto mode. Instead, write a flat fan curve (all 8
+        # points at the target PWM) and enable custom mode. This is how
+        # G-Helper handles manual fan control.
+        temps = [30, 40, 50, 60, 70, 80, 90, 100]
+        prefix = f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_auto_point"
+        ok = True
+        # Write all PWM points first, then all temp points
+        for i in range(8):
+            ok &= write_sysfs(f"{prefix}{i+1}_pwm", pwm)
+        for i in range(8):
+            ok &= write_sysfs(f"{prefix}{i+1}_temp", temps[i])
+        # Enable custom mode (must be last)
+        ok &= write_sysfs(f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_enable", 1)
         if ok:
-            print(f"  Fan {target}: PWM set to {pwm}")
+            print(f"  Fan {target}: flat curve set to PWM {pwm} ({pwm*100//255}%)")
 
     # ── Sensor Thread ──
     def _sensor_loop(self):

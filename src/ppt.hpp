@@ -26,6 +26,7 @@ bool set_pl1(int value);
 bool set_pl2(int value);
 bool set_pl3(int value);
 bool set_all(int pl1, int pl2, int pl3);
+bool set_all_with_fan(int pl1, int pl2, int pl3);
 bool reset_defaults();
 
 void cmd_show();
