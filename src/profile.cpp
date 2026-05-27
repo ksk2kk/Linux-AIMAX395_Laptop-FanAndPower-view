@@ -141,13 +141,13 @@ Profile load_profile(const std::string& name) {
 bool apply_profile(const Profile& p) {
     bool ok = true;
 
-    // 1. Platform profile
+    // 1. Platform profile (NOTE: this resets any active custom fan curves)
     if (!sysfs::write_string(sysfs::PLATFORM_PROFILE, p.platform_profile)) {
         std::cerr << "  Warning: failed to set platform profile" << std::endl;
         ok = false;
     }
 
-    // 2. Thermal policy
+    // 2. Thermal policy (NOTE: this may also affect fan curves)
     if (!sysfs::write_int(sysfs::THERMAL_POLICY, p.thermal_policy)) {
         std::cerr << "  Warning: failed to set thermal policy" << std::endl;
         ok = false;
@@ -163,23 +163,26 @@ bool apply_profile(const Profile& p) {
         ok = false;
     }
 
-    // 4. PPT
-    if (!ppt::set_all(p.pl1, p.pl2, p.pl3)) {
-        std::cerr << "  Warning: failed to set PPT" << std::endl;
-        ok = false;
-    }
-
-    // 5. Fan
+    // 4. Fan curves FIRST — must be active before PPT writes on many ASUS models.
+    //    Writing platform_profile/thermal_policy (steps 1-2) disables custom curves,
+    //    so we must re-apply them here. Setting a custom curve also sets FANM=4,
+    //    which is required for the ACPI SPLX method to accept PPT values.
     if (p.fan_mode == "custom") {
         if (!fan::set_curve(1, p.cpu_fan_curve))
             std::cerr << "  Warning: failed to set CPU fan curve" << std::endl;
         if (!fan::set_curve(2, p.gpu_fan_curve))
             std::cerr << "  Warning: failed to set GPU fan curve" << std::endl;
-        fan::set_mode(1, "custom");
-        fan::set_mode(2, "custom");
     } else {
         fan::set_mode(1, "auto");
         fan::set_mode(2, "auto");
+    }
+
+    // 5. PPT — must come AFTER fan curves so FANM=4 is set.
+    //    On ~30 ASUS ROG models, the BIOS silently ignores PPT writes
+    //    unless a custom fan curve is active.
+    if (!ppt::set_all(p.pl1, p.pl2, p.pl3)) {
+        std::cerr << "  Warning: failed to set PPT" << std::endl;
+        ok = false;
     }
 
     return ok;

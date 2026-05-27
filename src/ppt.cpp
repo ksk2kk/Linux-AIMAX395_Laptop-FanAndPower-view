@@ -1,5 +1,6 @@
 #include "ppt.hpp"
 #include "sysfs.hpp"
+#include "fan.hpp"
 #include <iostream>
 
 namespace ppt {
@@ -40,6 +41,39 @@ bool set_all(int pl1, int pl2, int pl3) {
     if (!set_pl2(pl2)) ok = false;
     if (!set_pl3(pl3)) ok = false;
     return ok;
+}
+
+bool set_all_with_fan(int pl1, int pl2, int pl3) {
+    // On many ASUS ROG models (~30+), the BIOS ACPI SPLX method
+    // silently discards PPT writes unless FANM=4 (custom fan mode).
+    // This function ensures a custom fan curve is active before writing PPT.
+    std::string cpu_mode = fan::get_mode(1);
+    std::string gpu_mode = fan::get_mode(2);
+
+    bool need_activate = (cpu_mode != "custom" && gpu_mode != "custom");
+
+    if (need_activate) {
+        // Enable custom mode on CPU fan with current curve
+        // (writing enable=1 alone won't set FANM=4; we need to re-apply the curve)
+        auto cpu_curve = fan::get_curve(1);
+        // Fix zero temps: the kernel may return 0 for default curves
+        bool has_zero_temps = false;
+        for (int i = 0; i < 8; i++) {
+            if (cpu_curve[i].temp == 0) { has_zero_temps = true; break; }
+        }
+        if (has_zero_temps) {
+            // Synthesize a temp ramp for the default curve
+            int temps[] = {30, 40, 50, 60, 70, 80, 90, 100};
+            for (int i = 0; i < 8; i++) {
+                if (cpu_curve[i].temp == 0) cpu_curve[i].temp = temps[i];
+            }
+        }
+        if (!fan::set_curve(1, cpu_curve)) {
+            std::cerr << "  Warning: failed to activate CPU fan curve for PPT" << std::endl;
+        }
+    }
+
+    return set_all(pl1, pl2, pl3);
 }
 
 bool reset_defaults() {

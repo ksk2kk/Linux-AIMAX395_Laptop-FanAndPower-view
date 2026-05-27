@@ -549,6 +549,30 @@ class RequestHandler(BaseHTTPRequestHandler):
             ok = True
             errors = []
 
+            # On many ASUS ROG models, PPT writes are silently ignored by the
+            # BIOS unless a custom fan curve is active (FANM=4). Ensure at least
+            # one fan is in custom mode before writing PPT values.
+            fan_curve_base = self.monitor.hwmon.get("asus_fan_curve", "")
+            if fan_curve_base:
+                cpu_fan_mode = read_sysfs_int(f"{fan_curve_base}/pwm1_enable", 0)
+                gpu_fan_mode = read_sysfs_int(f"{fan_curve_base}/pwm2_enable", 0)
+                if cpu_fan_mode != 1 and gpu_fan_mode != 1:
+                    # No custom fan curve active — activate CPU fan with current/default curve
+                    temps = [30, 40, 50, 60, 70, 80, 90, 100]
+                    prefix = f"{fan_curve_base}/pwm1_auto_point"
+                    # Read current curve to preserve PWM values if available
+                    for i in range(8):
+                        cur_pwm = read_sysfs_int(f"{prefix}{i+1}_pwm", 0)
+                        if cur_pwm == 0:
+                            cur_pwm = int(i * 255 / 7)  # default ramp
+                        write_sysfs(f"{prefix}{i+1}_pwm", cur_pwm)
+                    for i in range(8):
+                        cur_temp = read_sysfs_int(f"{prefix}{i+1}_temp", 0)
+                        if cur_temp == 0:
+                            cur_temp = temps[i]
+                        write_sysfs(f"{prefix}{i+1}_temp", cur_temp)
+                    write_sysfs(f"{fan_curve_base}/pwm1_enable", 1)
+
             if pl1 is not None:
                 if PPT_RANGES["pl1"]["min"] <= pl1 <= PPT_RANGES["pl1"]["max"]:
                     ok &= write_sysfs(PPT_PL1, pl1)
@@ -621,12 +645,18 @@ class RequestHandler(BaseHTTPRequestHandler):
             ok = True
             prefix = f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_auto_point"
 
+            # Write all PWM points first, then all temp points, then enable.
+            # This matches asusctl's ordering and prevents EC from seeing
+            # an inconsistent intermediate state.
+            for i, pt in enumerate(points[:8]):
+                idx = i + 1
+                ok &= write_sysfs(f"{prefix}{idx}_pwm", int(pt["pwm"]))
+
             for i, pt in enumerate(points[:8]):
                 idx = i + 1
                 ok &= write_sysfs(f"{prefix}{idx}_temp", int(pt["temp"]))
-                ok &= write_sysfs(f"{prefix}{idx}_pwm", int(pt["pwm"]))
 
-            # Enable custom mode
+            # Enable custom mode (must be last)
             if ok:
                 write_sysfs(f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_enable", 1)
 
@@ -634,11 +664,21 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/fan/pwm":
-            # Direct PWM control (manual mode)
+            # Flat-curve fan control: write a uniform curve at the target PWM.
+            # Direct pwm{fan_id} writes are ignored by the EC in custom/auto mode.
             target = body.get("target", "cpu")
             pwm = int(body.get("pwm", 0))
             fan_id = 1 if target == "cpu" else 2
-            ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
+            temps = [30, 40, 50, 60, 70, 80, 90, 100]
+            prefix = f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_auto_point"
+            ok = True
+            # Write all PWM points first, then all temp points
+            for i in range(8):
+                ok &= write_sysfs(f"{prefix}{i+1}_pwm", pwm)
+            for i in range(8):
+                ok &= write_sysfs(f"{prefix}{i+1}_temp", temps[i])
+            # Enable custom mode (must be last)
+            ok &= write_sysfs(f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_enable", 1)
             self._send_json({"ok": ok})
             return
 
