@@ -1,8 +1,22 @@
 #include "ppt.hpp"
 #include "sysfs.hpp"
 #include <iostream>
+#include <fstream>
+#include <filesystem>
 
 namespace ppt {
+
+static const std::string DAEMON_CONFIG = "/etc/rogpower/targets.conf";
+
+static void update_daemon_config(int pl1, int pl2, int pl3) {
+    std::filesystem::create_directories("/etc/rogpower");
+    std::ofstream f(DAEMON_CONFIG);
+    if (!f.is_open()) return;
+    f << "# rogpower daemon PPT targets\n";
+    f << "pl1=" << pl1 << "\n";
+    f << "pl2=" << pl2 << "\n";
+    f << "pl3=" << pl3 << "\n";
+}
 
 PPTLimits get_ppt() {
     PPTLimits l;
@@ -71,16 +85,21 @@ void cmd_set(int pl1, int pl2, int pl3, bool has_pl1, bool has_pl2, bool has_pl3
     if (has_pl2 && !set_pl2(new_pl2)) { std::cerr << "Failed to set PL2 (permission denied?)" << std::endl; return; }
     if (has_pl3 && !set_pl3(new_pl3)) { std::cerr << "Failed to set PL3 (permission denied?)" << std::endl; return; }
 
+    // Persist to daemon config so the reapplication daemon uses the new values
+    update_daemon_config(new_pl1, new_pl2, new_pl3);
+
     // Readback verification
     auto verify = get_ppt();
     std::cout << "PPT set successfully:" << std::endl;
     std::cout << "  PL1: " << verify.pl1 << " W" << std::endl;
     std::cout << "  PL2: " << verify.pl2 << " W" << std::endl;
     std::cout << "  PL3: " << verify.pl3 << " W" << std::endl;
+    std::cout << "  (Daemon config updated at " << DAEMON_CONFIG << ")" << std::endl;
 }
 
 void cmd_reset() {
     if (reset_defaults()) {
+        update_daemon_config(PL1_RANGE.def, PL2_RANGE.def, PL3_RANGE.def);
         std::cout << "PPT reset to defaults:" << std::endl;
         std::cout << "  PL1: " << PL1_RANGE.def << " W" << std::endl;
         std::cout << "  PL2: " << PL2_RANGE.def << " W" << std::endl;
