@@ -46,6 +46,22 @@ PPT_RANGES = {
     "pl3": {"min": 45, "max": 93, "def": 86},
 }
 
+DAEMON_CONFIG = "/etc/rogpower/targets.conf"
+
+
+def update_daemon_config(pl1, pl2, pl3):
+    """Persist PPT targets to daemon config so the reapplication daemon
+    picks up new values and keeps them applied."""
+    try:
+        os.makedirs("/etc/rogpower", exist_ok=True)
+        with open(DAEMON_CONFIG, "w") as f:
+            f.write("# rogpower daemon PPT targets\n")
+            f.write(f"pl1={pl1}\n")
+            f.write(f"pl2={pl2}\n")
+            f.write(f"pl3={pl3}\n")
+    except (OSError, PermissionError) as e:
+        print(f"  [WARN] Could not update daemon config: {e}", file=sys.stderr)
+
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -568,10 +584,12 @@ class RequestHandler(BaseHTTPRequestHandler):
                     errors.append(f"PL3 {pl3} out of range")
                     ok = False
 
-            # Readback
+            # Readback and persist to daemon config
             r_pl1 = read_sysfs_int(PPT_PL1)
             r_pl2 = read_sysfs_int(PPT_PL2)
             r_pl3 = read_sysfs_int(PPT_PL3)
+            if ok:
+                update_daemon_config(r_pl1, r_pl2, r_pl3)
             self._send_json({
                 "ok": ok,
                 "errors": errors,
@@ -583,6 +601,11 @@ class RequestHandler(BaseHTTPRequestHandler):
             write_sysfs(PPT_PL1, PPT_RANGES["pl1"]["def"])
             write_sysfs(PPT_PL2, PPT_RANGES["pl2"]["def"])
             write_sysfs(PPT_PL3, PPT_RANGES["pl3"]["def"])
+            update_daemon_config(
+                PPT_RANGES["pl1"]["def"],
+                PPT_RANGES["pl2"]["def"],
+                PPT_RANGES["pl3"]["def"],
+            )
             self._send_json({
                 "ok": True,
                 "current": {
@@ -634,11 +657,26 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/fan/pwm":
-            # Direct PWM control (manual mode)
+            # Set a flat fan curve at the given PWM level.
+            # ASUS ROG laptops don't support direct PWM writes — we must
+            # write a full 8-point curve then enable custom mode.
             target = body.get("target", "cpu")
             pwm = int(body.get("pwm", 0))
             fan_id = 1 if target == "cpu" else 2
-            ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
+            curve_base = self.monitor.hwmon['asus_fan_curve']
+            prefix = f"{curve_base}/pwm{fan_id}_auto_point"
+
+            temps = [30, 40, 50, 60, 70, 80, 90, 100]
+            ok = True
+            for i in range(8):
+                idx = i + 1
+                ok &= write_sysfs(f"{prefix}{idx}_temp", temps[i])
+                ok &= write_sysfs(f"{prefix}{idx}_pwm", pwm)
+
+            # Enable custom mode AFTER writing all points
+            if ok:
+                ok = write_sysfs(f"{curve_base}/pwm{fan_id}_enable", 1)
+
             self._send_json({"ok": ok})
             return
 

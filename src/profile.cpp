@@ -9,6 +9,16 @@
 #include <filesystem>
 #include <cstdlib>
 
+static void persist_ppt_to_daemon(int pl1, int pl2, int pl3) {
+    std::filesystem::create_directories("/etc/rogpower");
+    std::ofstream f("/etc/rogpower/targets.conf");
+    if (!f.is_open()) return;
+    f << "# rogpower daemon PPT targets\n";
+    f << "pl1=" << pl1 << "\n";
+    f << "pl2=" << pl2 << "\n";
+    f << "pl3=" << pl3 << "\n";
+}
+
 namespace profile {
 
 static Profile builtin_silent() {
@@ -168,6 +178,7 @@ bool apply_profile(const Profile& p) {
         std::cerr << "  Warning: failed to set PPT" << std::endl;
         ok = false;
     }
+    persist_ppt_to_daemon(p.pl1, p.pl2, p.pl3);
 
     // 5. Fan
     if (p.fan_mode == "custom") {

@@ -74,7 +74,7 @@ void cmd_start() {
     std::signal(SIGTERM, signal_handler);
     std::signal(SIGINT, signal_handler);
 
-    std::cout << "rogpower daemon started (PPT reapplication every 30s)" << std::endl;
+    std::cout << "rogpower daemon started (PPT reapplication every 5s)" << std::endl;
     std::cout << "  Targets: PL1=" << cfg.pl1 << "W, PL2=" << cfg.pl2 << "W, PL3=" << cfg.pl3 << "W" << std::endl;
     std::cout << "  Press Ctrl+C to stop" << std::endl;
 
@@ -94,9 +94,10 @@ void cmd_start() {
             }
         }
 
+        // Reapply PPT — the firmware resets these frequently under load changes
         ppt::set_all(cfg.pl1, cfg.pl2, cfg.pl3);
 
-        for (int i = 0; i < 30 && g_running; i++) {
+        for (int i = 0; i < 5 && g_running; i++) {
             std::this_thread::sleep_for(std::chrono::seconds(1));
         }
     }
