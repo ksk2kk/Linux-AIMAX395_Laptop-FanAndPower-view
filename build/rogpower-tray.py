@@ -495,7 +495,7 @@ def temp_class(c):
 
 class RogPopup(Gtk.Window):
     def __init__(self, app):
-        super().__init__(type=Gtk.WindowType.POPUP)
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.app = app
         self.set_name("rog-popup")
         self.set_default_size(320, 520)
@@ -504,6 +504,13 @@ class RogPopup(Gtk.Window):
         self.set_skip_taskbar_hint(True)
         self.set_skip_pager_hint(True)
         self.set_keep_above(True)
+        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+
+        # Track fan slider user interaction to prevent bounce-back
+        self._fan_slider_user_modified = False
+        self._last_fan_target = "cpu"
+        self._last_fan_mode = None
+        self._last_pwm_apply_time = 0
 
         # Styling
         style_ctx = self.get_style_context()
@@ -533,7 +540,8 @@ class RogPopup(Gtk.Window):
         self._build_separator()
         self._build_bottom()
 
-        self.show_all()
+        # Don't show on startup - wait for tray icon click
+        self.hide()
 
     # ── Header ──
     def _build_header(self):
@@ -543,7 +551,8 @@ class RogPopup(Gtk.Window):
 
         left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title = Gtk.Label()
-        title.set_markup('<span class="header-title">ROG<span foreground="#ff4757">FLOW</span>X</span>')
+        # Use Pango-compatible attributes (no 'class' attribute)
+        title.set_markup('<span font_weight="bold" size="x-large">ROG<span foreground="#ff4757">FLOW</span>X</span>')
         title.set_halign(Gtk.Align.START)
         left.pack_start(title, False, False, 0)
 
@@ -779,6 +788,7 @@ class RogPopup(Gtk.Window):
     # ── Fan Target ──
     def _switch_fan_target(self, target):
         self.app.fan_target = target
+        self._fan_slider_user_modified = False  # Reset slider tracking on target change
         is_cpu = target == "cpu"
         ctx_cpu = self.btn_fan_cpu.get_style_context()
         ctx_gpu = self.btn_fan_gpu.get_style_context()
@@ -808,14 +818,74 @@ class RogPopup(Gtk.Window):
         self.app.set_fan_mode(target, new_mode)
 
     def _on_pwm_slider(self, scale):
-        self.fan_pwm_value.set_text(str(int(scale.get_value())))
+        """Apply fan PWM in real-time as user drags the slider (rate-limited)."""
+        self._fan_slider_user_modified = True
+        pwm = int(scale.get_value())
+        self.fan_pwm_value.set_text(str(pwm))
 
-    def _apply_fan_pwm(self, btn):
-        pwm = int(self.fan_pwm_slider.get_value())
+        # Rate limit: apply at most every 300ms to avoid flooding sysfs
+        now = time.monotonic()
+        if now - self._last_pwm_apply_time < 0.3:
+            return
+        self._last_pwm_apply_time = now
+
+        # Apply immediately — scale the curve to match slider position
         self.app.set_fan_pwm(self.app.fan_target, pwm)
 
+    def _apply_fan_pwm(self, btn):
+        """Force-apply fan PWM (bypasses rate limiter)."""
+        self._last_pwm_apply_time = 0  # Force immediate apply
+        pwm = int(self.fan_pwm_slider.get_value())
+        self.app.set_fan_pwm(self.app.fan_target, pwm)
+        self._fan_slider_user_modified = True  # Keep flag set to prevent bounce
+
     def _open_web_ui(self, btn):
-        subprocess.Popen(["xdg-open", "http://localhost:8080"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        """Launch web server and open browser for Web UI."""
+        import threading
+
+        # Find the web server script
+        server_script = Path(__file__).parent / "rogpower-server.py"
+
+        if not server_script.exists():
+            print(f"  [ERROR] rogpower-server.py not found at {server_script}")
+            return
+
+        # Check if web server is already running on port 8080
+        import socket
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        result = sock.connect_ex(('localhost', 8080))
+        sock.close()
+
+        if result != 0:
+            # Start web server in background thread
+            def start_server():
+                try:
+                    subprocess.run(
+                        ["python3", str(server_script), "--port", "8080"],
+                        timeout=None  # Run indefinitely
+                    )
+                except subprocess.TimeoutExpired:
+                    pass
+                except Exception as e:
+                    print(f"  [ERROR] Failed to start web server: {e}")
+
+            server_thread = threading.Thread(target=start_server, daemon=True)
+            server_thread.start()
+
+            # Wait a moment for server to start
+            time.sleep(1.5)
+
+        # Open browser
+        try:
+            subprocess.Popen(
+                ["xdg-open", "http://localhost:8080"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
+            print("  Web UI opened in browser")
+        except Exception as e:
+            print(f"  [ERROR] Failed to open browser: {e}")
+            print("  Please open http://localhost:8080 manually")
 
     def _on_focus_out(self, widget, event):
         self.hide()
@@ -853,10 +923,20 @@ class RogPopup(Gtk.Window):
             w["value"].set_text(text)
             w["sub"].set_text(w["unit"] if w["unit"] else "")
 
-            # Color
+            # Color - use Pango-compatible attributes (no 'class' attribute)
             color_class = w["color_fn"](d) if callable(w["color_fn"]) else ""
             if color_class:
-                w["value"].set_markup(f'<span class="{color_class}">{text}</span>')
+                # Map CSS class names to Pango foreground colors
+                color_map = {
+                    "color-green": "#2ed573",
+                    "color-yellow": "#ffa502",
+                    "color-orange": "#ff6348",
+                    "color-red": "#ff4757",
+                    "color-accent": "#e63946",
+                    "color-cyan": "#1e90ff",
+                }
+                fg_color = color_map.get(color_class, "#ffffff")
+                w["value"].set_markup(f'<span foreground="{fg_color}">{text}</span>')
             else:
                 w["value"].set_text(text)
 
@@ -888,17 +968,24 @@ class RogPopup(Gtk.Window):
         temp = d["cpu_temp_c"] if is_cpu else d["gpu_temp_c"]
 
         self.fan_info_label.set_text(
-            f"{'CPU' if is_cpu else 'GPU'} Fan: {rpm} RPM | Temp: {temp:.0f}°C | {mode.title()}"
+            f"{'CPU' if is_cpu else 'GPU'} Fan: {rpm} RPM | Temp: {temp:.0f}C | {mode.title()}"
         )
 
         self.btn_fan_mode.set_label(mode.title())
 
-        # Set slider from current curve mid-point
-        curve = d["cpu_fan_curve"] if is_cpu else d["gpu_fan_curve"]
-        if curve and len(curve) > 3:
-            mid_pwm = curve[3].get("pwm", 128)
-            self.fan_pwm_slider.set_value(mid_pwm)
-            self.fan_pwm_value.set_text(str(mid_pwm))
+        # Only reset slider from curve data when target/mode changed or user hasn't touched it
+        target_changed = (self._last_fan_target != target)
+        mode_changed = (self._last_fan_mode != mode)
+
+        if target_changed or mode_changed or not self._fan_slider_user_modified:
+            curve = d["cpu_fan_curve"] if is_cpu else d["gpu_fan_curve"]
+            if curve and len(curve) > 3:
+                mid_pwm = curve[3].get("pwm", 128)
+                self.fan_pwm_slider.set_value(mid_pwm)
+                self.fan_pwm_value.set_text(str(mid_pwm))
+
+        self._last_fan_target = target
+        self._last_fan_mode = mode
 
 
 # ─── Tray Application ────────────────────────────────────────────────────────────
@@ -1013,10 +1100,7 @@ class RogTrayApp:
 
         # Open Web UI
         item_web = Gtk.MenuItem(label="Open Web UI")
-        item_web.connect("activate", lambda w: subprocess.Popen(
-            ["xdg-open", "http://localhost:8080"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        ))
+        item_web.connect("activate", lambda w: self._open_web_ui(w))
         menu.append(item_web)
 
         menu.append(Gtk.SeparatorMenuItem())
@@ -1039,9 +1123,11 @@ class RogTrayApp:
             self._position_popup()
             self.popup.show_all()
             self.popup.present()
+            # Reset slider tracking when opening popup
+            self.popup._fan_slider_user_modified = False
 
     def _position_popup(self):
-        """Position the popup near the top-right corner (tray area)."""
+        """Position the popup near the system tray icon (top-right of primary monitor)."""
         display = Gdk.Display.get_default()
         if not display:
             return
@@ -1049,6 +1135,8 @@ class RogTrayApp:
         monitor = display.get_primary_monitor()
         if not monitor:
             monitor = display.get_monitor(0)
+        if not monitor:
+            return
 
         geom = monitor.get_geometry()
         scale = monitor.get_scale_factor()
@@ -1056,8 +1144,16 @@ class RogTrayApp:
         popup_w = 330
         popup_h = 560
 
-        x = geom.width // scale - popup_w - 10
-        y = 28  # below the top bar
+        # Position at top-right of monitor (where system tray typically is)
+        # Account for monitor offset in multi-monitor setups
+        x = geom.x + int((geom.width / scale) - popup_w - 20)
+        y = geom.y + 40  # Below the top panel (typically 28-36px high)
+
+        # Ensure popup doesn't go off-screen
+        if x < geom.x:
+            x = geom.x + 10
+        if y < geom.y:
+            y = geom.y + 10
 
         self.popup.move(x, y)
 
@@ -1102,14 +1198,49 @@ class RogTrayApp:
             print(f"  Fan {target}: set to {mode}")
 
     def set_fan_pwm(self, target, pwm):
+        """Set fan PWM by scaling the fan curve proportionally.
+
+        The ASUS WMI driver on ROG laptops doesn't expose a direct pwm1 sysfs file.
+        Instead, we scale all 8 curve points proportionally so the maximum PWM equals
+        the requested value. This preserves the curve shape while capping fan speed.
+        """
         if not self.monitor.can_write:
             print(f"  [WARN] Cannot set fan PWM — not running as root")
             return
 
         fan_id = 1 if target == "cpu" else 2
-        ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
+        curve_hwmon = self.monitor.hwmon['asus_fan_curve']
+        prefix = f"{curve_hwmon}/pwm{fan_id}_auto_point"
+
+        # Read current curve points
+        curve = []
+        max_pwm = 0
+        for i in range(1, 9):
+            t = read_sysfs_int(f"{prefix}{i}_temp", 0)
+            p = read_sysfs_int(f"{prefix}{i}_pwm", 0)
+            curve.append((t, p))
+            if p > max_pwm:
+                max_pwm = p
+
+        if max_pwm == 0:
+            # Fallback: use a default max
+            max_pwm = 255
+
+        # Scale all curve points proportionally
+        scale = pwm / max_pwm if max_pwm > 0 else 1.0
+        ok = True
+        for i, (temp, old_pwm) in enumerate(curve):
+            new_pwm = min(255, max(0, int(old_pwm * scale)))
+            idx = i + 1
+            # Write new PWM value (keep temperature the same)
+            ok &= write_sysfs(f"{prefix}{idx}_pwm", new_pwm)
+
         if ok:
-            print(f"  Fan {target}: PWM set to {pwm}")
+            # Enable custom mode so the curve takes effect
+            write_sysfs(f"{curve_hwmon}/pwm{fan_id}_enable", 1)
+            print(f"  Fan {target}: PWM scaled to max {pwm} (curve updated, custom mode enabled)")
+        else:
+            print(f"  Fan {target}: failed to set PWM")
 
     # ── Sensor Thread ──
     def _sensor_loop(self):

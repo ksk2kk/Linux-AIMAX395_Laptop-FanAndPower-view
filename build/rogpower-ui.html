@@ -722,6 +722,8 @@ let fanCurveData = { cpu: [], gpu: [] };
 let selectedFanPoint = -1;
 let fanDragIdx = -1;
 let currentData = null;
+let pptSliderTouched = false;  // Track user PPT slider interaction
+let fanPwmSliderTouched = false;  // Track user fan PWM slider interaction
 
 const API = '/api';
 
@@ -811,13 +813,15 @@ function updateUI(d) {
   document.getElementById('g-cpu-freq').textContent = d.avg_freq_mhz;
   document.getElementById('g-cpu-f-sub').textContent = d.boost ? 'Boost ON' : 'Boost OFF';
 
-  // PPT sliders
-  document.getElementById('s-pl1').value = d.ppt_pl1;
-  document.getElementById('v-pl1').textContent = d.ppt_pl1 + 'W';
-  document.getElementById('s-pl2').value = d.ppt_pl2;
-  document.getElementById('v-pl2').textContent = d.ppt_pl2 + 'W';
-  document.getElementById('s-pl3').value = d.ppt_pl3;
-  document.getElementById('v-pl3').textContent = d.ppt_pl3 + 'W';
+  // PPT sliders — only update from server if user hasn't touched them
+  if (!pptSliderTouched) {
+    document.getElementById('s-pl1').value = d.ppt_pl1;
+    document.getElementById('v-pl1').textContent = d.ppt_pl1 + 'W';
+    document.getElementById('s-pl2').value = d.ppt_pl2;
+    document.getElementById('v-pl2').textContent = d.ppt_pl2 + 'W';
+    document.getElementById('s-pl3').value = d.ppt_pl3;
+    document.getElementById('v-pl3').textContent = d.ppt_pl3 + 'W';
+  }
 
   // CPU
   document.getElementById('sel-governor').value = d.governor;
@@ -906,8 +910,8 @@ function updateFanDisplay(d) {
   document.getElementById('fan-curve-info').textContent =
     `${isCpu ? 'CPU' : 'GPU'} Fan: ${rpm} RPM | Mode: ${mode} | Temp: ${temp}°C`;
 
-  // Default PWM slider
-  if (curve && curve.length > 0) {
+  // Default PWM slider — only update from server if user hasn't touched it
+  if (!fanPwmSliderTouched && curve && curve.length > 0) {
     document.getElementById('s-fan-pwm').value = curve[3]?.pwm || 128;
     document.getElementById('v-fan-pwm').textContent = curve[3]?.pwm || 128;
   }
@@ -1300,12 +1304,20 @@ async function applyPpt() {
   st.style.color = 'var(--yellow)';
   const r = await apiPost('/ppt/set', { pl1, pl2, pl3 });
   if (r.ok) {
+    // Update sliders to reflect actual values from hardware
+    document.getElementById('s-pl1').value = r.current.pl1;
+    document.getElementById('v-pl1').textContent = r.current.pl1 + 'W';
+    document.getElementById('s-pl2').value = r.current.pl2;
+    document.getElementById('v-pl2').textContent = r.current.pl2 + 'W';
+    document.getElementById('s-pl3').value = r.current.pl3;
+    document.getElementById('v-pl3').textContent = r.current.pl3 + 'W';
     st.textContent = `Applied: ${r.current.pl1}/${r.current.pl2}/${r.current.pl3} W`;
     st.style.color = 'var(--green)';
   } else {
     st.textContent = 'Failed: ' + (r.errors?.join(', ') || r.error || 'unknown');
     st.style.color = 'var(--red)';
   }
+  pptSliderTouched = false;
 }
 
 async function resetPpt() {
@@ -1323,6 +1335,7 @@ async function resetPpt() {
 }
 
 function onPptSlider() {
+  pptSliderTouched = true;
   document.getElementById('v-pl1').textContent = document.getElementById('s-pl1').value + 'W';
   document.getElementById('v-pl2').textContent = document.getElementById('s-pl2').value + 'W';
   document.getElementById('v-pl3').textContent = document.getElementById('s-pl3').value + 'W';
@@ -1346,19 +1359,25 @@ async function applyFanPwm() {
   const pwm = parseInt(document.getElementById('s-fan-pwm').value);
   const r = await apiPost('/fan/pwm', { target: currentFanTab, pwm });
   if (r.ok) {
-    document.getElementById('fan-curve-info').textContent = `PWM ${pwm} applied`;
+    document.getElementById('fan-curve-info').textContent = `PWM ${pwm} applied (curve scaled)`;
   }
+  fanPwmSliderTouched = false;
+  // Refresh data to show new curve
+  setTimeout(() => poll(), 300);
 }
 document.getElementById('s-fan-pwm').addEventListener('input', function() {
+  fanPwmSliderTouched = true;
   document.getElementById('v-fan-pwm').textContent = this.value;
 });
 
 document.getElementById('btn-fan-cpu').addEventListener('click', () => {
   currentFanTab = 'cpu';
+  fanPwmSliderTouched = false;
   if (currentData) updateFanDisplay(currentData);
 });
 document.getElementById('btn-fan-gpu').addEventListener('click', () => {
   currentFanTab = 'gpu';
+  fanPwmSliderTouched = false;
   if (currentData) updateFanDisplay(currentData);
 });
 document.getElementById('toggle-fan-mode').addEventListener('click', async () => {

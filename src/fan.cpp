@@ -57,6 +57,42 @@ bool set_mode(int fan_id, const std::string& mode) {
     return sysfs::write_int(s_hwmon_curve + "/pwm" + std::to_string(fan_id) + "_enable", val);
 }
 
+bool set_pwm(int fan_id, int pwm) {
+    // The ASUS WMI driver doesn't expose a direct pwm{fan_id} sysfs file.
+    // Instead, we scale all 8 curve points proportionally so the maximum PWM
+    // equals the requested value. This preserves the curve shape while capping fan speed.
+    std::string prefix = s_hwmon_curve + "/pwm" + std::to_string(fan_id) + "_auto_point";
+
+    // Read current curve points and find max PWM
+    int max_pwm = 0;
+    FanCurve curve{};
+    for (int i = 0; i < 8; i++) {
+        std::string idx = std::to_string(i + 1);
+        auto t = sysfs::read_int(prefix + idx + "_temp");
+        auto p = sysfs::read_int(prefix + idx + "_pwm");
+        curve[i].temp = static_cast<int>(t.value_or(0));
+        curve[i].pwm = static_cast<int>(p.value_or(0));
+        if (curve[i].pwm > max_pwm) max_pwm = curve[i].pwm;
+    }
+
+    if (max_pwm == 0) max_pwm = 255;
+    double scale = static_cast<double>(pwm) / static_cast<double>(max_pwm);
+
+    // Write scaled curve points
+    bool ok = true;
+    for (int i = 0; i < 8; i++) {
+        std::string idx = std::to_string(i + 1);
+        int new_pwm = std::min(255, std::max(0, static_cast<int>(curve[i].pwm * scale)));
+        if (!sysfs::write_int(prefix + idx + "_pwm", new_pwm)) ok = false;
+    }
+
+    // Enable custom mode so the curve takes effect
+    if (ok) {
+        set_mode(fan_id, "custom");
+    }
+    return ok;
+}
+
 FanCurve parse_curve(const std::string& input) {
     FanCurve curve{};
     std::istringstream ss(input);

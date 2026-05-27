@@ -40,6 +40,15 @@ PPT_PL2 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_
 PPT_PL3 = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/ppt_pl3_fppt/current_value"
 CHARGE_MODE = "/sys/devices/virtual/firmware-attributes/asus-armoury/attributes/charge_mode/current_value"
 
+# Alternative PPT paths via asus-nb-wmi (used as fallback for better compatibility)
+PPT_NB_WMI_DIR = "/sys/devices/platform/asus-nb-wmi"
+PPT_NB_PL1 = f"{PPT_NB_WMI_DIR}/ppt_pl1_spl"
+PPT_NB_PL2 = f"{PPT_NB_WMI_DIR}/ppt_pl2_sppt"
+PPT_NB_PL3 = f"{PPT_NB_WMI_DIR}/ppt_fppt"
+PPT_NB_APU = f"{PPT_NB_WMI_DIR}/ppt_apu_sppt"
+PPT_NB_PLATFORM = f"{PPT_NB_WMI_DIR}/ppt_platform_sppt"
+THERMAL_POLICY_PATH = f"{PPT_NB_WMI_DIR}/throttle_thermal_policy"
+
 PPT_RANGES = {
     "pl1": {"min": 28, "max": 80, "def": 60},
     "pl2": {"min": 32, "max": 92, "def": 75},
@@ -551,27 +560,57 @@ class RequestHandler(BaseHTTPRequestHandler):
 
             if pl1 is not None:
                 if PPT_RANGES["pl1"]["min"] <= pl1 <= PPT_RANGES["pl1"]["max"]:
+                    # Write to firmware-attributes (primary interface)
                     ok &= write_sysfs(PPT_PL1, pl1)
+                    # Also write to asus-nb-wmi path for redundancy
+                    if os.path.exists(PPT_NB_PL1):
+                        write_sysfs(PPT_NB_PL1, pl1)
                 else:
                     errors.append(f"PL1 {pl1} out of range")
                     ok = False
             if pl2 is not None:
                 if PPT_RANGES["pl2"]["min"] <= pl2 <= PPT_RANGES["pl2"]["max"]:
                     ok &= write_sysfs(PPT_PL2, pl2)
+                    if os.path.exists(PPT_NB_PL2):
+                        write_sysfs(PPT_NB_PL2, pl2)
                 else:
                     errors.append(f"PL2 {pl2} out of range")
                     ok = False
             if pl3 is not None:
                 if PPT_RANGES["pl3"]["min"] <= pl3 <= PPT_RANGES["pl3"]["max"]:
                     ok &= write_sysfs(PPT_PL3, pl3)
+                    if os.path.exists(PPT_NB_PL3):
+                        write_sysfs(PPT_NB_PL3, pl3)
                 else:
                     errors.append(f"PL3 {pl3} out of range")
                     ok = False
 
-            # Readback
+            # Small delay for EC to process
+            time.sleep(0.1)
+
+            # Readback verification from firmware-attributes
             r_pl1 = read_sysfs_int(PPT_PL1)
             r_pl2 = read_sysfs_int(PPT_PL2)
             r_pl3 = read_sysfs_int(PPT_PL3)
+
+            # Verify that values were actually applied
+            if pl1 is not None and r_pl1 != pl1:
+                # Try asus-nb-wmi path as fallback
+                if os.path.exists(PPT_NB_PL1):
+                    write_sysfs(PPT_NB_PL1, pl1)
+                    time.sleep(0.1)
+                    r_pl1 = read_sysfs_int(PPT_PL1)
+            if pl2 is not None and r_pl2 != pl2:
+                if os.path.exists(PPT_NB_PL2):
+                    write_sysfs(PPT_NB_PL2, pl2)
+                    time.sleep(0.1)
+                    r_pl2 = read_sysfs_int(PPT_PL2)
+            if pl3 is not None and r_pl3 != pl3:
+                if os.path.exists(PPT_NB_PL3):
+                    write_sysfs(PPT_NB_PL3, pl3)
+                    time.sleep(0.1)
+                    r_pl3 = read_sysfs_int(PPT_PL3)
+
             self._send_json({
                 "ok": ok,
                 "errors": errors,
@@ -583,12 +622,20 @@ class RequestHandler(BaseHTTPRequestHandler):
             write_sysfs(PPT_PL1, PPT_RANGES["pl1"]["def"])
             write_sysfs(PPT_PL2, PPT_RANGES["pl2"]["def"])
             write_sysfs(PPT_PL3, PPT_RANGES["pl3"]["def"])
+            # Also write to asus-nb-wmi paths
+            if os.path.exists(PPT_NB_PL1):
+                write_sysfs(PPT_NB_PL1, PPT_RANGES["pl1"]["def"])
+            if os.path.exists(PPT_NB_PL2):
+                write_sysfs(PPT_NB_PL2, PPT_RANGES["pl2"]["def"])
+            if os.path.exists(PPT_NB_PL3):
+                write_sysfs(PPT_NB_PL3, PPT_RANGES["pl3"]["def"])
+            time.sleep(0.1)
             self._send_json({
                 "ok": True,
                 "current": {
-                    "pl1": PPT_RANGES["pl1"]["def"],
-                    "pl2": PPT_RANGES["pl2"]["def"],
-                    "pl3": PPT_RANGES["pl3"]["def"],
+                    "pl1": read_sysfs_int(PPT_PL1, PPT_RANGES["pl1"]["def"]),
+                    "pl2": read_sysfs_int(PPT_PL2, PPT_RANGES["pl2"]["def"]),
+                    "pl3": read_sysfs_int(PPT_PL3, PPT_RANGES["pl3"]["def"]),
                 }
             })
             return
@@ -634,11 +681,41 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/fan/pwm":
-            # Direct PWM control (manual mode)
+            # Direct PWM control by scaling the fan curve proportionally.
+            # The ASUS WMI driver doesn't expose a direct pwm1 sysfs file,
+            # so we scale all curve points to cap at the requested PWM value.
             target = body.get("target", "cpu")
             pwm = int(body.get("pwm", 0))
             fan_id = 1 if target == "cpu" else 2
-            ok = write_sysfs(f"{self.monitor.hwmon['asus_fan']}/pwm{fan_id}", pwm)
+            prefix = f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_auto_point"
+
+            # Read current curve points
+            curve = []
+            max_pwm = 0
+            for i in range(1, 9):
+                t = read_sysfs_int(f"{prefix}{i}_temp", 0)
+                p = read_sysfs_int(f"{prefix}{i}_pwm", 0)
+                curve.append((t, p))
+                if p > max_pwm:
+                    max_pwm = p
+
+            if max_pwm == 0:
+                max_pwm = 255
+
+            # Scale all curve points proportionally
+            scale = pwm / max_pwm if max_pwm > 0 else 1.0
+            ok = True
+            for i, (temp, old_pwm) in enumerate(curve):
+                new_pwm = min(255, max(0, int(old_pwm * scale)))
+                idx = i + 1
+                ok &= write_sysfs(f"{prefix}{idx}_pwm", new_pwm)
+
+            # Enable custom mode so the curve takes effect
+            if ok:
+                write_sysfs(
+                    f"{self.monitor.hwmon['asus_fan_curve']}/pwm{fan_id}_enable", 1
+                )
+
             self._send_json({"ok": ok})
             return
 

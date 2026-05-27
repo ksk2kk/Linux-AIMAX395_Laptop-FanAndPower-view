@@ -1,62 +1,62 @@
 [
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/main.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/main.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/main.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/main.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/main.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/main.cpp",
   "output": "CMakeFiles/rogpower.dir/src/main.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/sysfs.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/sysfs.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/sysfs.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/sysfs.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/sysfs.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/sysfs.cpp",
   "output": "CMakeFiles/rogpower.dir/src/sysfs.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/monitor.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/monitor.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/monitor.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/monitor.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/monitor.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/monitor.cpp",
   "output": "CMakeFiles/rogpower.dir/src/monitor.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/ppt.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/ppt.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/ppt.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/ppt.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/ppt.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/ppt.cpp",
   "output": "CMakeFiles/rogpower.dir/src/ppt.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/cpu.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/cpu.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/cpu.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/cpu.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/cpu.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/cpu.cpp",
   "output": "CMakeFiles/rogpower.dir/src/cpu.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/fan.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/fan.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/fan.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/fan.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/fan.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/fan.cpp",
   "output": "CMakeFiles/rogpower.dir/src/fan.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/profile.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/profile.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/profile.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/profile.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/profile.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/profile.cpp",
   "output": "CMakeFiles/rogpower.dir/src/profile.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/battery.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/battery.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/battery.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/battery.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/battery.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/battery.cpp",
   "output": "CMakeFiles/rogpower.dir/src/battery.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/daemon.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/daemon.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/daemon.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/daemon.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/daemon.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/daemon.cpp",
   "output": "CMakeFiles/rogpower.dir/src/daemon.cpp.o"
 },
 {
-  "directory": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/build",
-  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -std=gnu++20 -o CMakeFiles/rogpower.dir/src/display.cpp.o -c /home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/display.cpp",
-  "file": "/home/ksk2kk/文档/ROG-FLOW-X-powercontrol/src/display.cpp",
+  "directory": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/build",
+  "command": "/usr/bin/c++ -DHAS_NCURSES=0  -O3 -DNDEBUG -std=gnu++20 -o CMakeFiles/rogpower.dir/src/display.cpp.o -c /home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/display.cpp",
+  "file": "/home/ksk2kk/桌面/F1-BUgfix/qw-test/Linux-AIMAX395_Laptop-FanAndPower-view/src/display.cpp",
   "output": "CMakeFiles/rogpower.dir/src/display.cpp.o"
 }
 ]

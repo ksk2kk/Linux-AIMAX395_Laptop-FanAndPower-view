@@ -18,6 +18,7 @@ int get_cpu_rpm();
 int get_gpu_rpm();
 FanCurve get_curve(int fan_id); // 1=CPU, 2=GPU
 bool set_curve(int fan_id, const FanCurve& curve);
+bool set_pwm(int fan_id, int pwm);  // Scale curve to cap at given PWM value
 std::string get_mode(int fan_id); // "auto" or "custom"
 bool set_mode(int fan_id, const std::string& mode);
 
